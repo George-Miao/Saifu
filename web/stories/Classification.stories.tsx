@@ -50,9 +50,9 @@ function details(
         await userEvent.click(tooltip)
       }
       if (action === 'exact')
-        await userEvent.click(dialog.getByRole('button', { name: 'Create exact name rule' }))
+        await userEvent.click(dialog.getByRole('button', { name: 'Create exact rule' }))
       if (action === 'exact' || action === 'partial') {
-        const rule = within(await body.findByRole('dialog', { name: 'New name rule' }))
+        const rule = within(await body.findByRole('dialog', { name: 'New rule' }))
         await expect(await rule.findByLabelText('Transaction name')).toHaveValue(
           action === 'exact' ? item.name : item.name.slice(0, 5),
         )

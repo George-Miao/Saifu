@@ -2,6 +2,7 @@ use std::path::Path;
 
 use async_sqlite::{ClientBuilder, rusqlite};
 use compio_ledger_pg::Client as Postgres;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::types::{ToSql, ValueRef};
 
 pub(crate) use compio_ledger_pg::{Statement, Value};
@@ -105,7 +106,26 @@ impl Store {
             .queue_capacity(64)
             .open()
             .await?;
-        db.conn_mut_and_then(migrate::sqlite).await?;
+        db.conn_mut_and_then(|conn| -> Result<(), OpenError> {
+            // SQLite's built-in lower() only folds ASCII. Match imported names as Rust does.
+            conn.create_scalar_function(
+                "saifu_fold",
+                1,
+                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+                |ctx| {
+                    let name = ctx.get_raw(0).as_str().map_err(|err| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            0,
+                            rusqlite::types::Type::Text,
+                            Box::new(err),
+                        )
+                    })?;
+                    Ok(name.trim().to_lowercase())
+                },
+            )?;
+            migrate::sqlite(conn)
+        })
+        .await?;
         Ok(Self::Sqlite(db))
     }
 

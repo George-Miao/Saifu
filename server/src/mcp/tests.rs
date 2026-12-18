@@ -291,4 +291,24 @@ async fn only_explicit_tool_requests_can_change_a_ledger() {
     let result = call(&app, &token, "get_month", json!({"month":"2022-01"})).await;
     let text = result["result"]["content"][0]["text"].as_str().unwrap();
     assert_eq!(serde_json::from_str::<Value>(text).unwrap(), after);
+
+    let mut rule = json!({"merchant":"market","exact":true,"kind":"expense"});
+    let matches = call(&app, &token, "matching_transactions", rule.clone()).await;
+    let text = matches["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap()[0]["name"],
+        "Market"
+    );
+    rule["category"] = json!("Groceries");
+    let result = call(&app, &token, "create_rule", rule).await;
+    assert_eq!(result["result"]["isError"], false);
+    let updated = response(send(&api, month(), Value::Null).await).await;
+    let food = updated["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "food")
+        .unwrap();
+    assert_eq!(food["category"], "Groceries");
+    assert_eq!(food["bank"]["byRule"], true);
 }

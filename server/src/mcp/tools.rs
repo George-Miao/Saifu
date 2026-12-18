@@ -48,7 +48,7 @@ fn tool(
         required.push("month");
         properties["month"] = json!({"type":"string","pattern":"^[0-9]{4}-[0-9]{2}$"});
     }
-    let read = method == Method::GET;
+    let read = method == Method::GET || path == "/api/banks/rules/matches";
     let external = !read && (path == "/api/banks" || path.starts_with("/api/banks/{id}"));
     Tool {
         name,
@@ -371,7 +371,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "list_rules",
             Method::GET,
             "/api/banks/rules",
-            "List transaction name rules in priority order and available categories.",
+            "List rules in priority order and available categories.",
             &[],
             json!({}),
         ),
@@ -379,7 +379,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "create_rule",
             Method::POST,
             "/api/banks/rules",
-            "Create a full (exact) or partial name rule. Only expenses and refunds take categories. Preview before applying to existing transactions.",
+            "Create a rule and immediately apply it to all matching bank transactions, replacing prior classifications. Only expenses and refunds take categories.",
             &["merchant", "exact", "kind"],
             rule(),
         ),
@@ -387,7 +387,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "update_rule",
             Method::PUT,
             "/api/banks/rules/{id}",
-            "Edit a name rule in place. Omitted category and nickname are cleared. Only expenses and refunds take categories. Preview again before applying to history.",
+            "Edit a rule and immediately apply it to all matching bank transactions, replacing prior classifications. Omitted category and nickname are cleared. Only expenses and refunds take categories.",
             &["merchant", "exact", "kind"],
             rule(),
         ),
@@ -400,26 +400,18 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             json!({"nickname":text}),
         ),
         tool(
-            "preview_rule",
-            Method::GET,
-            "/api/banks/rules/{id}/preview",
-            "Preview eligible historical matches. Returns up to 50 transactions and a single-use approval token.",
-            &[],
-            json!({}),
-        ),
-        tool(
-            "apply_rule",
+            "matching_transactions",
             Method::POST,
-            "/api/banks/rules/{id}/apply",
-            "Apply the rule only to its previewed batch after approval. Use the preview token and the same rule ID.",
-            &["token"],
-            json!({"token":text}),
+            "/api/banks/rules/matches",
+            "List transactions affected by an exact or partial rule without saving it. Supply the current rule ID as editing when changing a rule.",
+            &["merchant", "exact", "kind"],
+            json!({"merchant":text,"exact":flag,"kind":classification,"editing":text}),
         ),
         tool(
             "delete_rule",
             Method::DELETE,
             "/api/banks/rules/{id}",
-            "Remove a name rule by ID.",
+            "Remove a rule by ID. Existing classifications are unchanged.",
             &[],
             json!({}),
         ),

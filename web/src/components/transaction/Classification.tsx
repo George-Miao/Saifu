@@ -165,7 +165,7 @@ export function Classification({
         {money(entry.amount)}
       </strong>
       <time dateTime={entry.date}>{entry.date}</time>
-      {bank?.byRule && <span>Name rule</span>}
+      {bank?.byRule && <span>Rule</span>}
       {bank?.nickname && <span className={s.original}>Bank name: {source}</span>}
       {!bank && (
         <span>
@@ -185,7 +185,7 @@ export function Classification({
         {canCreateRule && (
           <IconButton
             icon={ListFilterPlus}
-            label="Create exact name rule"
+            label="Create exact rule"
             onClick={() => rule(entry.name, true)}
           />
         )}

@@ -1,6 +1,6 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -20,9 +20,9 @@ mod tests;
 pub(super) fn router() -> Router<Banks> {
     Router::new()
         .route("/api/banks/rules", get(list).post(create))
+        .route("/api/banks/rules/matches", post(history::matches))
         .route("/api/banks/rules/{id}", put(update).delete(remove))
         .route("/api/banks/rules/{id}/nickname", put(rename))
-        .merge(history::router())
 }
 
 #[derive(Serialize)]
@@ -180,7 +180,7 @@ const CONFLICT: Error =
     Error::Invalid("A rule already matches this name and transaction direction.");
 
 async fn create(State(b): State<Banks>, Json(rule): Json<RuleInput>) -> Result<StatusCode, Error> {
-    let results = b.db.run(writes(rule, None)?).await?;
+    let results = b.db.run(writes(rule, None, Some(&b.db))?).await?;
     if results[0].is_empty() {
         return Err(CONFLICT);
     }
@@ -192,7 +192,7 @@ async fn update(
     Path(id): Path<String>,
     Json(rule): Json<RuleInput>,
 ) -> Result<StatusCode, Error> {
-    match b.db.run(writes(rule, Some(id))?).await {
+    match b.db.run(writes(rule, Some(id), Some(&b.db))?).await {
         Err(err) if err.unique() => Err(CONFLICT),
         Err(err) => Err(err.into()),
         Ok(results) if results[0].is_empty() => Err(Error::Invalid("This rule no longer exists.")),
@@ -201,27 +201,39 @@ async fn update(
 }
 
 pub(crate) fn seed(value: serde_json::Value) -> Option<Vec<Statement>> {
-    writes(serde_json::from_value(value).ok()?, None).ok()
+    // Startup declarations are not an instruction to reclassify the ledger.
+    writes(serde_json::from_value(value).ok()?, None, None).ok()
 }
 
-fn writes(rule: RuleInput, id: Option<String>) -> Result<Vec<Statement>, Error> {
-    let merchant = rule.merchant.trim();
-    let category = rule.category.as_deref().unwrap_or_default().trim();
+fn needle(merchant: &str) -> Result<String, Error> {
+    let merchant = merchant.trim();
     if !printable(merchant, 256) {
         return Err(Error::Invalid(
             "Use 1 to 256 printable characters for the merchant.",
         ));
     }
-    let kind = match rule.kind.as_deref() {
-        None if !category.is_empty() => "expense",
-        Some(kind @ ("expense" | "refund")) => kind,
-        Some(kind @ ("income" | "transfer" | "duplicate")) if category.is_empty() => kind,
-        _ => {
-            return Err(Error::Invalid(
-                "Choose a valid transaction type and category.",
-            ));
-        }
-    };
+    Ok(merchant.to_lowercase())
+}
+
+fn kind(value: Option<&str>, categorized: bool) -> Result<&str, Error> {
+    match value {
+        None if categorized => Ok("expense"),
+        Some(kind @ ("expense" | "refund")) => Ok(kind),
+        Some(kind @ ("income" | "transfer" | "duplicate")) if !categorized => Ok(kind),
+        _ => Err(Error::Invalid(
+            "Choose a valid transaction type and category.",
+        )),
+    }
+}
+
+fn writes(
+    rule: RuleInput,
+    id: Option<String>,
+    history: Option<&Store>,
+) -> Result<Vec<Statement>, Error> {
+    let merchant = rule.merchant.trim();
+    let category = rule.category.as_deref().unwrap_or_default().trim();
+    let kind = kind(rule.kind.as_deref(), !category.is_empty())?;
     let category = if category.is_empty() {
         Null
     } else if printable(category, 100) {
@@ -235,12 +247,12 @@ fn writes(rule: RuleInput, id: Option<String>) -> Result<Vec<Statement>, Error> 
         Some(id) => (sql!("banks/rules/update"), id),
         None => (sql!("banks/rules/create"), Uuid::new_v4().to_string()),
     };
-    Ok(vec![
+    let mut writes = vec![
         sql!(
             query,
             [
                 Text(merchant.into()),
-                Text(merchant.to_lowercase()),
+                Text(needle(merchant)?),
                 Integer(rule.exact.into()),
                 Text(kind.into()),
                 category,
@@ -248,8 +260,12 @@ fn writes(rule: RuleInput, id: Option<String>) -> Result<Vec<Statement>, Error> 
                 Text(id.clone()),
             ],
         ),
-        sql!("banks/rules/register_category", [Text(id)]),
-    ])
+        sql!("banks/rules/register_category", [Text(id.clone())]),
+    ];
+    if let Some(db) = history {
+        writes.push(history::classify(db, id));
+    }
+    Ok(writes)
 }
 
 async fn rename(

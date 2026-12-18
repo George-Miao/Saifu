@@ -4,7 +4,7 @@ import type { Entry, Month } from '@/utils/ledger'
 import { entries, today } from './ledger'
 
 export type ScheduleScenario = 'full' | 'empty' | 'confirmed' | 'suggestions' | 'busy'
-export type RuleScenario = 'full' | 'empty' | 'recent' | 'paged' | 'changed'
+export type RuleScenario = 'full' | 'empty' | 'recent' | 'many'
 
 type Rule = {
   id: string
@@ -291,7 +291,7 @@ function imported(name: string, date: string, amount: number, reviewed = false):
   }
 }
 
-function history(paged: boolean) {
+function history(many: boolean) {
   const rows = [
     imported('WILLOW MARKET #18', '2026-04-17', 1299, true),
     imported('WILLOW MARKET #18', '2026-04-15', -5764),
@@ -299,7 +299,7 @@ function history(paged: boolean) {
     imported('Roundup Savings from checking', '2026-04-14', 4200, true),
     imported(entries.income.name, '2026-04-01', 318746, true),
   ]
-  for (let i = 0; i < (paged ? 54 : 3); i++) {
+  for (let i = 0; i < (many ? 54 : 3); i++) {
     const date = new Date(Date.UTC(2026, 3, 29 - i * 3)).toISOString().slice(0, 10)
     rows.push(
       imported(
@@ -340,16 +340,25 @@ function ruleApi(month: Month, scenario: RuleScenario) {
   const rules: Rule[] = scenario === 'empty' ? [] : Object.values(ruleExamples).sort(priority)
   let serial = 0
   let older: Entry[] | undefined
-  let preview: { token: string; rule: Rule; rows: Entry[] } | undefined
-  let changed = scenario === 'changed'
   if (scenario === 'recent') {
     const fare = imported('Metroline Harper Station', today, -325)
     fare.bank!.nickname = ruleExamples.transit.nickname
     month.entries.push(imported('Harbor Print Works', today, -2875), fare)
   }
 
-  function winner(item: Entry) {
-    return rules.find((rule) => accepts(rule, item.bank!.credit) && matches(rule, item))
+  function winner(item: Entry, ordered: Rule[]) {
+    return ordered.find((rule) => accepts(rule, item.bank!.credit) && matches(rule, item))
+  }
+
+  function affected(target: Rule, ordered: Rule[]) {
+    older ??= history(scenario === 'many')
+    return [...month.entries, ...older].filter(
+      (item) =>
+        item.bank &&
+        !item.bank.choice &&
+        item.kind !== 'hold' &&
+        winner(item, ordered) === target,
+    )
   }
 
   function update(previous?: Rule, next?: Rule) {
@@ -358,72 +367,41 @@ function ruleApi(month: Month, scenario: RuleScenario) {
       rules.push(next)
       rules.sort(priority)
       if (next.category) month.catalog[next.category] ??= null
+      for (const item of affected(next, rules)) {
+        item.kind = next.kind
+        item.category = next.category ?? ''
+        item.bank!.byRule = true
+      }
     }
-    // Nicknames change immediately; classification waits for history approval.
     for (const item of month.entries) {
       if (!item.bank || !((previous && matches(previous, item)) || (next && matches(next, item))))
         continue
-      item.bank.nickname = (winner(item) ?? rules.find((rule) => matches(rule, item)))?.nickname
+      item.bank.nickname = (winner(item, rules) ?? rules.find((rule) => matches(rule, item)))?.nickname
     }
     return saved()
   }
 
   return async (request: Request, id: string, action: string) => {
+    if (id === 'matches' && request.method === 'POST') {
+      const { editing, ...draft } = await request.json()
+      const ordered = [...rules.filter((item) => item.id !== editing), draft].sort(priority)
+      return Response.json(
+        affected(draft, ordered)
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map(({ name, date, amount, bank, reviewed }) => ({
+            name,
+            date,
+            reviewed,
+            amount: bank!.credit ? amount : -amount,
+          })),
+      )
+    }
     const rule = rules.find((item) => item.id === id)
     if (id && !rule) return missing()
     if (request.method === 'GET' && !id) {
       return Response.json({ rules, categories: Object.keys(month.catalog).filter(Boolean).sort() })
     }
     if (rule && request.method === 'DELETE') return update(rule)
-    if (rule && action === 'preview' && request.method === 'GET') {
-      older ??= history(scenario === 'paged')
-      const matches = [...month.entries, ...older]
-        .filter(
-          (item) =>
-            item.bank &&
-            !item.bank.byRule &&
-            !item.bank.matched &&
-            !item.bank.choice &&
-            !item.category &&
-            (item.kind === 'expense' || item.kind === 'credit') &&
-            winner(item) === rule,
-        )
-        .sort((a, b) => b.date.localeCompare(a.date))
-      const rows = matches.slice(0, 50)
-      const token = `preview-${++serial}`
-      preview = { token, rule, rows }
-      return Response.json({
-        token,
-        more: matches.length > rows.length,
-        transactions: rows.map(({ name, date, amount, bank, reviewed }) => ({
-          name,
-          date,
-          reviewed,
-          amount: bank?.credit ? amount : -amount,
-        })),
-      })
-    }
-    if (rule && action === 'apply' && request.method === 'POST') {
-      const { token } = await request.json()
-      if (!preview || preview.token !== token || preview.rule !== rule)
-        return new Response(null, { status: 422 })
-      let applied = 0
-      for (const item of preview.rows) {
-        if (changed) {
-          changed = false
-          item.reviewed = !item.reviewed
-          continue
-        }
-        if (winner(item) !== rule) continue
-        item.kind = rule.kind
-        item.category = rule.category ?? ''
-        item.bank!.byRule = true
-        item.bank!.nickname = rule.nickname
-        applied++
-      }
-      preview = undefined
-      return Response.json({ applied })
-    }
     if ((!id && request.method === 'POST') || (rule && request.method === 'PUT')) {
       const input = await request.json()
       const next: Rule =

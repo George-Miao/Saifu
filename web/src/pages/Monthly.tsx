@@ -228,7 +228,7 @@ export function Monthly({
         )}
         {tab === 'Transactions' && (
           <IconButton
-            label="Transaction Name Rules"
+            label="Rules"
             icon={SlidersHorizontal}
             disabled={!ledger}
             onClick={() => setRules('list')}

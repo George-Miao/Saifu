@@ -15,6 +15,7 @@ use crate::store::{Store, sql};
 use crate::{Ledger, banks, budget};
 
 const RULES: &str = "/api/banks/rules";
+const MATCHES: &str = "/api/banks/rules/matches";
 const MONTH: &str = "/api/month?month=2000-01";
 const POSTED: i64 = 946_684_800; // 2000-01-01 UTC
 
@@ -237,6 +238,7 @@ async fn rule_contract(db: Store) {
     type_contract(&ledger, &app).await;
     history_contract(&ledger.db, &app).await;
     edit_contract(&ledger, &app).await;
+    all_months(&ledger.db, &app).await;
 }
 
 async fn edit_contract(ledger: &Ledger, app: &Router) {
@@ -244,15 +246,21 @@ async fn edit_contract(ledger: &Ledger, app: &Router) {
     let matched = rules.matching("Aster", -1).unwrap();
     let path = format!("{RULES}/{}", matched.0);
     let edit = || Request::put(&path);
-    let preview = || Request::get(format!("{path}/preview"));
-    let prior = read(app, preview(), Value::Null).await;
-    assert!(
-        prior["transactions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t["name"] == "Aster Deli")
-    );
+    // The old, more specific Aster rule must not compete with its own replacement.
+    let proposed = read(
+        app,
+        Request::post(MATCHES),
+        json!({"merchant":"Ast","exact":false,"kind":"expense","editing":matched.0}),
+    )
+    .await;
+    let names: Vec<_> = proposed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"Aster Deli"));
+    assert!(!names.contains(&"Aster News"));
     let before = read(app, Request::get(RULES), Value::Null).await;
     for (request_path, merchant) in [
         (edit(), "ASTER NEWS"),
@@ -274,19 +282,9 @@ async fn edit_contract(ledger: &Ledger, app: &Router) {
         json!({"merchant":" Aster Deli ","exact":true,"kind":"expense","category":"Lunches","nickname":" Deli "}),
     )
     .await;
-    let applied = read(
-        app,
-        Request::post(format!("{path}/apply")),
-        json!({"token":prior["token"]}),
-    )
-    .await;
-    assert_eq!(applied["applied"], 0);
-    let next = read(app, preview(), Value::Null).await;
-    assert_eq!(next["transactions"].as_array().unwrap().len(), 1);
-    assert_eq!(next["transactions"][0]["name"], "Aster Deli");
     let month = read(app, Request::get(MONTH), Value::Null).await;
     assert!(month["catalog"].get("Lunches").is_some());
-    assert_eq!(entry(&month, "Aster Deli")["category"], "");
+    assert_eq!(entry(&month, "Aster Deli")["category"], "Lunches");
     assert_eq!(entry(&month, "Aster Deli")["bank"]["nickname"], "Deli");
     assert_eq!(entry(&month, "Aster Market")["category"], "Books");
 
@@ -368,9 +366,13 @@ async fn type_contract(ledger: &Ledger, app: &Router) {
             .iter()
             .find(|r| r["merchant"] == merchant && r["kind"] == kind)
             .unwrap();
-        let path = format!("{RULES}/{}", rule["id"].as_str().unwrap());
-        let preview = read(app, Request::get(format!("{path}/preview")), Value::Null).await;
-        let mut signed: Vec<_> = preview["transactions"]
+        let matches = read(
+            app,
+            Request::post(MATCHES),
+            json!({"merchant":merchant,"exact":rule["exact"],"kind":kind,"editing":rule["id"]}),
+        )
+        .await;
+        let mut signed: Vec<_> = matches
             .as_array()
             .unwrap()
             .iter()
@@ -378,13 +380,6 @@ async fn type_contract(ledger: &Ledger, app: &Router) {
             .collect();
         signed.sort_unstable();
         assert_eq!(signed, amounts);
-        let result = read(
-            app,
-            Request::post(format!("{path}/apply")),
-            json!({"token":preview["token"]}),
-        )
-        .await;
-        assert_eq!(result["applied"], amounts.len());
     }
 
     import(
@@ -450,38 +445,15 @@ async fn history_contract(db: &Store, app: &Router) {
     ])
     .await
     .unwrap();
-    for (merchant, exact) in [("Aster", false), ("Aster News", true)] {
-        save(
-            app,
-            Request::post(RULES),
-            json!({"merchant":merchant, "exact":exact, "category":"Books"}),
-        )
-        .await;
-    }
-    let listing = read(app, Request::get(RULES), Value::Null).await;
-    let rule = listing["rules"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["merchant"] == "Aster")
-        .unwrap();
-    let path = format!("{RULES}/{}", rule["id"].as_str().unwrap());
-    let rename = || Request::put(format!("{path}/nickname"));
-    save(app, rename(), json!({"nickname":" Market "})).await;
-    let month = read(app, Request::get(MONTH), Value::Null).await;
-    for name in ["Aster Market", "Aster Prior", "Aster Manual"] {
-        assert_eq!(entry(&month, name)["bank"]["nickname"], "Market");
-    }
-    assert_eq!(entry(&month, "Aster Prior")["category"], "Other");
-    assert!(
-        entry(&month, "Aster News")["bank"]
-            .get("nickname")
-            .is_none()
-    );
-    let invalid = request(app, rename(), json!({"nickname":"bad\nname"})).await;
-    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let preview = read(app, Request::get(format!("{path}/preview")), Value::Null).await;
-    let transactions = preview["transactions"].as_array().unwrap();
+    save(
+        app,
+        Request::post(RULES),
+        json!({"merchant":"Aster News","exact":true,"category":"News"}),
+    )
+    .await;
+    let draft = json!({"merchant":" AStER ","exact":false,"kind":"expense"});
+    let proposed = read(app, Request::post(MATCHES), draft).await;
+    let transactions = proposed.as_array().unwrap();
     assert_eq!(
         transactions
             .iter()
@@ -493,7 +465,9 @@ async fn history_contract(db: &Store, app: &Router) {
             "Aster Deli",
             "Aster Books",
             "Aster Lunch",
-            "Aster Move"
+            "Aster Move",
+            "Aster Manual",
+            "Aster Prior",
         ]
     );
     assert_eq!(
@@ -501,7 +475,12 @@ async fn history_contract(db: &Store, app: &Router) {
         json!({"name":"Aster Market", "date":"2000-01-03", "amount":-401, "reviewed":true})
     );
 
-    // The same item can change underneath a preview without ceasing to match the merchant.
+    let before = read(app, Request::get(MONTH), Value::Null).await;
+    assert_eq!(entry(&before, "Aster Market")["category"], "");
+    assert_eq!(entry(&before, "Aster Prior")["category"], "Other");
+    assert_eq!(entry(&before, "Aster Manual")["bank"]["byRule"], false);
+
+    // Save uses the latest matches, including new accounts and prior manual decisions.
     save(
         app,
         Request::put("/api/banks/items/h2"),
@@ -527,16 +506,12 @@ async fn history_contract(db: &Store, app: &Router) {
     ])
     .await
     .unwrap();
-    let confirm = || Request::post(format!("{path}/apply"));
-    let body = json!({"token":preview["token"]});
-    let result = read(app, confirm(), body.clone()).await;
-    assert_eq!(result["applied"], 1);
-    assert!(
-        request(app, confirm(), body)
-            .await
-            .status()
-            .is_client_error()
-    );
+    save(
+        app,
+        Request::post(RULES),
+        json!({"merchant":"Aster","exact":false,"category":"Books"}),
+    )
+    .await;
     db.run(vec![
         sql!("tests/rules/unlink_transfer", []),
         sql!("tests/rules/unlink_bill", []),
@@ -544,6 +519,18 @@ async fn history_contract(db: &Store, app: &Router) {
     .await
     .unwrap();
 
+    let listing = read(app, Request::get(RULES), Value::Null).await;
+    let rule = listing["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["merchant"] == "Aster")
+        .unwrap();
+    let path = format!("{RULES}/{}", rule["id"].as_str().unwrap());
+    let rename = || Request::put(format!("{path}/nickname"));
+    save(app, rename(), json!({"nickname":" Market "})).await;
+    let invalid = request(app, rename(), json!({"nickname":"bad\nname"})).await;
+    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let month = read(app, Request::get(MONTH), Value::Null).await;
     let market = entry(&month, "Aster Market");
     assert_eq!(market["category"], "Books");
@@ -555,14 +542,76 @@ async fn history_contract(db: &Store, app: &Router) {
     assert!(original["bank"].get("nickname").is_none());
     assert_eq!(original["category"], "Books");
     assert_eq!(entry(&month, "Aster Lunch")["reviewed"], true);
+    assert_eq!(entry(&month, "Aster Deli")["amount"], 503);
+    assert_eq!(entry(&month, "Aster Books")["category"], "New");
+    assert_eq!(entry(&month, "Aster News")["category"], "News");
+    assert!(
+        entry(&month, "Aster News")["bank"]
+            .get("nickname")
+            .is_none()
+    );
     for name in [
         "Aster Cafe",
         "Aster Deli",
-        "Aster Books",
         "Aster Lunch",
         "Aster Hidden",
-        "Aster Bill",
+        "Aster Prior",
+        "Aster Manual",
     ] {
+        let row = entry(&month, name);
+        assert_eq!(row["category"], "Books", "{name}");
+        assert_eq!(row["bank"]["byRule"], true, "{name}");
+        assert_eq!(row["bank"]["nickname"], "Market", "{name}");
+    }
+    for name in ["Aster Bill", "Aster Move", "Aster Hold", "Aster Credit"] {
         assert_eq!(entry(&month, name)["category"], "", "{name}");
+        assert_eq!(entry(&month, name)["bank"]["byRule"], false, "{name}");
+    }
+}
+
+async fn all_months(db: &Store, app: &Router) {
+    db.query(sql!("tests/rules/history", [])).await.unwrap();
+    let mut draft = json!({"merchant":"ÉTOILE","exact":false,"kind":"expense"});
+    let rows = read(app, Request::post(MATCHES), draft.clone()).await;
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 64);
+    assert_eq!(rows.first().unwrap()["date"], "2000-01-01");
+    assert_eq!(rows.last().unwrap()["date"], "1999-12-01");
+    draft["category"] = json!("Bakery");
+    save(app, Request::post(RULES), draft).await;
+
+    let listing = read(app, Request::get(RULES), Value::Null).await;
+    let id = listing["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|rule| rule["merchant"] == "ÉTOILE")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    for category in ["Bakery", "Pastries"] {
+        if category == "Pastries" {
+            save(
+                app,
+                Request::put(format!("{RULES}/{id}")),
+                json!({"merchant":"étoile","exact":false,"kind":"expense","category":category}),
+            )
+            .await;
+        }
+        for period in ["1999-12", "2000-01"] {
+            let month = read(
+                app,
+                Request::get(format!("/api/month?month={period}")),
+                Value::Null,
+            )
+            .await;
+            let affected = month["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["category"] == category)
+                .count();
+            assert_eq!(affected, 32, "{category} in {period}");
+        }
     }
 }

@@ -6,12 +6,12 @@ import { entries } from './fixtures/ledger'
 import { ruleExamples as examples, type RuleScenario } from './fixtures/recurrings'
 import { view, type Scenario } from './scenario'
 
-export default { title: 'Dialogs/Name rules' } satisfies Meta
+export default { title: 'Dialogs/Rules' } satisfies Meta
 
 const page = paths.Transactions
 const root = '/api/banks/rules'
 const phone = { viewport: { value: 'phone', isRotated: false } }
-const create = 'New name rule'
+const create = 'New rule'
 const nickname = 'Nickname (optional)'
 const merchant = 'Transaction name'
 
@@ -27,7 +27,7 @@ function list(step?: Step, options?: Scenario): StoryObj {
     ...view(page, options),
     play: async ({ canvas, canvasElement, userEvent }) => {
       await canvas.findByRole('main', { busy: false })
-      const name = 'Transaction Name Rules'
+      const name = 'Rules'
       await userEvent.click(canvas.getByRole('button', { name }))
       const body = within(canvasElement.ownerDocument.body)
       const dialog = within(await body.findByRole('dialog', { name }))
@@ -36,7 +36,7 @@ function list(step?: Step, options?: Scenario): StoryObj {
   }
 }
 
-function label(action: 'Edit rule' | 'Delete rule' | 'Preview history', rule: Example) {
+function label(action: 'Edit rule' | 'Delete rule', rule: Example) {
   const match = rule.exact ? 'exact match' : 'partial match'
   return `${action} for ${rule.merchant}, ${match}, ${transactionTypes[rule.kind]}`
 }
@@ -112,7 +112,7 @@ function draft(item: Entry, types = false): StoryObj {
       const name = `Transaction details: ${transactionName(item)}`
       await userEvent.click(await canvas.findByRole('button', { name }))
       const body = within(canvasElement.ownerDocument.body)
-      await userEvent.click(await body.findByRole('button', { name: 'Create exact name rule' }))
+      await userEvent.click(await body.findByRole('button', { name: 'Create exact rule' }))
       const dialog = within(await body.findByRole('dialog', { name: create }))
       await dialog.findByLabelText(merchant)
       if (types) {
@@ -135,7 +135,9 @@ function tooLong(field: string): StoryObj {
     const input = await dialog.findByLabelText(field)
     await user.clear(input)
     await user.paste('Willow Market, downtown branch '.repeat(field === merchant ? 9 : 4))
-    await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+    const save = dialog.getByRole('button', { name: 'Save changes' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
     await dialog.findByRole('alert')
   })
 }
@@ -164,9 +166,9 @@ function save(mode: 'create' | 'edit', outcome: Outcome | 'conflict'): StoryObj 
         await user.clear(field)
         await user.type(field, editing ? 'Willow Downtown' : 'Print shop')
       }
-      await user.click(
-        dialog.getByRole('button', { name: editing ? 'Save changes' : 'Create rule' }),
-      )
+      const save = dialog.getByRole('button', { name: editing ? 'Save changes' : 'Create rule' })
+      await waitFor(() => expect(save).toBeEnabled())
+      await user.click(save)
       await feedback(dialog, outcome)
     },
     { rules: 'recent', faults },
@@ -181,53 +183,45 @@ export const ConflictingRule: StoryObj = { ...save('create', 'conflict') }
 export const SaveRejected: StoryObj = { ...save('edit', 500) }
 export const SaveNotConfirmed: StoryObj = { ...save('create', 'offline') }
 
-function history(
-  rule: Example,
-  options: { rules?: RuleScenario; load?: Fault; apply?: Outcome } = {},
-): StoryObj {
-  const { rules, load, apply } = options
-  const faults: Scenario['faults'] = {}
-  if (load) faults[`GET ${root}/${rule.id}/preview`] = load
-  if (apply && apply !== 'saved') faults[`POST ${root}/${rule.id}/apply`] = apply
-  return list(
-    async (dialog, user) => {
-      await user.click(await dialog.findByRole('button', { name: label('Preview history', rule) }))
-      if (load) return feedback(dialog, load)
-      await dialog.findByText('Preview history')
-      if (apply) {
-        await user.click(await dialog.findByRole('button', { name: /^Apply to \d+/ }))
-        await feedback(dialog, apply)
+function affected(rule: Example, load?: Fault, rules?: RuleScenario): StoryObj {
+  return editor(
+    rule,
+    async (dialog) => {
+      if (load === 'loading') {
+        await dialog.findByRole('region', { name: 'Affected transactions', busy: true })
+      } else if (load) {
+        await dialog.findByRole('button', { name: 'Retry matches' })
+      } else if (rule === examples.duplicate) {
+        await dialog.findByText('No matching transactions.')
+      } else {
+        await dialog.findByRole('list', { name: 'Matching transactions' })
       }
     },
-    { rules, faults },
+    { rules, faults: load ? { [`POST ${root}/matches`]: load } : undefined },
   )
 }
 
-export const HistoryLoading: StoryObj = { ...history(examples.transit, { load: 'loading' }) }
-export const HistoryUnavailable: StoryObj = { ...history(examples.transit, { load: 503 }) }
-export const HistoryOffline: StoryObj = { ...history(examples.transit, { load: 'offline' }) }
-export const NoEligibleTransactions: StoryObj = { ...history(examples.duplicate) }
-export const OneMatchingRefund: StoryObj = { ...history(examples.refund) }
-export const ReviewedAndUnreviewed: StoryObj = { ...history(examples.transit) }
-export const IncomingAndOutgoing: StoryObj = { ...history(examples.savings) }
-export const MoreMatches: StoryObj = { ...history(examples.transit, { rules: 'paged' }) }
-export const PrivateHistory: StoryObj = {
-  ...history(examples.savings),
+export const MatchesLoading: StoryObj = { ...affected(examples.transit, 'loading') }
+export const MatchesUnavailable: StoryObj = { ...affected(examples.transit, 503) }
+export const MatchesOffline: StoryObj = { ...affected(examples.transit, 'offline') }
+export const NoMatches: StoryObj = { ...affected(examples.duplicate) }
+export const OneMatchingRefund: StoryObj = { ...affected(examples.refund) }
+export const ReviewedAndUnreviewed: StoryObj = { ...affected(examples.transit) }
+export const IncomingAndOutgoing: StoryObj = { ...affected(examples.savings) }
+export const ManyMatches: StoryObj = { ...affected(examples.transit, undefined, 'many') }
+export const PrivateMatches: StoryObj = {
+  ...affected(examples.savings),
   globals: { ...phone, privacy: 'hidden' },
 }
-export const Applying: StoryObj = { ...history(examples.transit, { apply: 'loading' }) }
-export const AppliedOnce: StoryObj = { ...history(examples.refund, { apply: 'saved' }) }
-export const AppliedSeveral: StoryObj = {
-  ...history(examples.transit, { rules: 'recent', apply: 'saved' }),
+export const NewRuleWithMatches: StoryObj = {
+  ...editor('new', async (dialog, user, body) => {
+    await user.type(dialog.getByLabelText(merchant), 'Grove M')
+    await dialog.findByText('No matching transactions.')
+    await user.click(dialog.getByLabelText('Match type'))
+    await user.click(await body.findByRole('option', { name: 'Partial Match' }))
+    await dialog.findByRole('list', { name: 'Matching transactions' })
+  }),
 }
-export const AppliedFirstBatch: StoryObj = {
-  ...history(examples.transit, { rules: 'paged', apply: 'saved' }),
-}
-export const SkippedChangedTransaction: StoryObj = {
-  ...history(examples.transit, { rules: 'changed', apply: 'saved' }),
-}
-export const PreviewExpired: StoryObj = { ...history(examples.transit, { apply: 422 }) }
-export const ApplyNotConfirmed: StoryObj = { ...history(examples.transit, { apply: 'offline' }) }
 
 function remove(outcome?: Outcome): StoryObj {
   const rule = examples.transit
