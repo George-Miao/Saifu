@@ -88,6 +88,7 @@ export type SpendingRow = {
   previous: number
   color?: string
   group?: CategoryGroup
+  unassigned?: number
   members?: SpendingRow[]
 }
 
@@ -134,9 +135,10 @@ export function spendingRows(
   const top: SpendingRow[] = []
   for (const group of month.groups ?? []) {
     const members: SpendingRow[] = []
+    const unassigned = group.unassigned * totals.months
     let spent = 0,
       expected = 0,
-      budget = group.unassigned,
+      budget = unassigned,
       last = 0
     for (const key of group.categories) {
       const member = rows.get(key)!
@@ -154,6 +156,7 @@ export function spendingRows(
       label: group.name,
       emoji: '',
       group,
+      unassigned,
       members: members.sort(compare),
       spent,
       expected,
@@ -175,18 +178,21 @@ export function monthOffset(period: string, offset: number) {
 
 export function categoryTransactions(
   entries: Entry[],
-  period: string,
+  period: string | NonNullable<Month['range']>,
   included?: ReadonlySet<string>,
   through?: string,
 ) {
+  const paidBy = typeof period === 'string' ? through : period.end
   return entries
-    .filter(
-      (item) =>
-        (item.kind === 'expense' || item.kind === 'refund') &&
-        (!included || included.has(item.category)) &&
-        (item.dueDate ?? item.date).startsWith(period) &&
-        (!through || item.date <= through),
-    )
+    .filter((item) => {
+      if (item.kind !== 'expense' && item.kind !== 'refund') return false
+      if (included && !included.has(item.category)) return false
+      if (paidBy && item.date > paidBy) return false
+      const allocation = item.dueDate ?? item.date
+      return typeof period === 'string'
+        ? allocation.startsWith(period)
+        : allocation >= period.start && allocation <= period.end
+    })
     .sort((a, b) => b.date.localeCompare(a.date))
 }
 

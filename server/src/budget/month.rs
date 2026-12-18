@@ -22,6 +22,9 @@ use crate::store::{
 
 mod matches;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn router() -> Router<Ledger> {
     Router::new()
         .route("/api/month", get(get_month))
@@ -47,8 +50,69 @@ fn first_day(month: &str) -> Result<Date, Error> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Filter {
+struct HistoryFilter {
     month: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, untagged)]
+enum Filter {
+    Month { month: String },
+    Range { range: Preset },
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Preset {
+    Ytd,
+    Year,
+    All,
+}
+
+#[derive(Serialize)]
+struct Range {
+    key: Preset,
+    start: String,
+    end: String,
+}
+
+impl Preset {
+    fn lower_bound(self, today: Date) -> Date {
+        match self {
+            Self::Ytd => date(today.year(), 1, 1),
+            Self::Year => today - 1.years() + 1.days(),
+            // This is an open lower bound for the indexed reads. Each schedule
+            // projects from its own activation and anchor, not from year one.
+            Self::All => date(1, 1, 1),
+        }
+    }
+
+    fn select(self, entries: &mut Vec<Entry>, first: Date, today: String) -> Range {
+        let start = match self {
+            Self::All => {
+                // Only surviving postings and allocations count, not skipped
+                // occurrences, hidden accounts or a schedule's original anchor.
+                entries.retain(|e| e.date <= today);
+                let earliest = entries
+                    .iter()
+                    .flat_map(Entry::dates)
+                    .min()
+                    .unwrap_or(&today);
+                format!("{}-01", &earliest[..7])
+            }
+            Self::Ytd | Self::Year => {
+                let start = first.to_string();
+                let days = start.as_str()..=today.as_str();
+                entries.retain(|e| e.date <= today && e.dates().any(|day| days.contains(&day)));
+                start
+            }
+        };
+        Range {
+            key: self,
+            start,
+            end: today,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -115,6 +179,10 @@ struct Bank {
 }
 
 impl Entry {
+    fn dates(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.date.as_str()).chain(self.due_date.as_deref())
+    }
+
     fn manual(mut row: Row) -> Self {
         let id = row.number().to_string();
         let reviewed = row.number() != 0;
@@ -208,6 +276,10 @@ impl Entry {
 #[derive(Serialize)]
 struct Snapshot {
     month: String,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    range: Option<Range>,
+
     catalog: BTreeMap<String, Option<String>>,
     categories: Vec<Category>,
     entries: Vec<Entry>,
@@ -220,7 +292,7 @@ async fn get_month(
     State(ledger): State<Ledger>,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Snapshot>, Error> {
-    Ok(Json(snapshot(&ledger, filter.month).await?))
+    Ok(Json(snapshot(&ledger, filter).await?))
 }
 
 // Keep year metrics and the monthly list on the same matching and allocation rules.
@@ -228,7 +300,7 @@ type History = BTreeMap<String, BTreeMap<String, i64>>;
 
 async fn history(
     State(ledger): State<Ledger>,
-    Query(filter): Query<Filter>,
+    Query(filter): Query<HistoryFilter>,
 ) -> Result<Json<History>, Error> {
     let year = first_day(&filter.month)?.year();
     let first = date((year - 4).max(1), 1, 1);
@@ -312,8 +384,18 @@ fn entries(
     entries
 }
 
-async fn snapshot(ledger: &Ledger, month: String) -> Result<Snapshot, Error> {
-    let first = first_day(&month)?;
+async fn snapshot(ledger: &Ledger, filter: Filter) -> Result<Snapshot, Error> {
+    let today = ledger.today();
+    let (first, last) = match &filter {
+        Filter::Month { month } => {
+            let first = first_day(month)?;
+            (first, first.last_of_month())
+        }
+        Filter::Range { range } => {
+            let last = today.parse().expect("ledger date");
+            (range.lower_bound(last), last)
+        }
+    };
     let mut queries = Vec::with_capacity(8);
     queries.extend([
         sql!("budget/month/catalog", []),
@@ -321,7 +403,7 @@ async fn snapshot(ledger: &Ledger, month: String) -> Result<Snapshot, Error> {
         sql!("budget/groups/list", []),
         Rules::query(),
     ]);
-    add_entries(&mut queries, ledger, first, first.last_of_month());
+    add_entries(&mut queries, ledger, first, last);
     let mut results = ledger.db.run(queries).await?.into_iter();
     let catalog = results
         .next()
@@ -340,7 +422,17 @@ async fn snapshot(ledger: &Ledger, month: String) -> Result<Snapshot, Error> {
         .collect();
     let groups = groups::read(results.next().unwrap());
     let rules = Rules::read(results.next().unwrap());
-    let mut entries = entries(ledger, &ledger.today(), &rules, results);
+    let mut entries = entries(ledger, &today, &rules, results);
+    let (month, range) = match filter {
+        Filter::Month { month } => {
+            entries.retain(|e| e.dates().any(|day| day.starts_with(&month)));
+            (month, None)
+        }
+        Filter::Range { range } => (
+            today[..7].to_owned(),
+            Some(range.select(&mut entries, first, today)),
+        ),
+    };
     for entry in &mut entries {
         // A corrected or unpaired credit needs classification again. Keep the
         // original review in storage in case the match becomes valid again.
@@ -348,14 +440,9 @@ async fn snapshot(ledger: &Ledger, month: String) -> Result<Snapshot, Error> {
             entry.reviewed = false;
         }
     }
-    entries.retain(|e| {
-        e.date.starts_with(&month)
-            || e.due_date
-                .as_ref()
-                .is_some_and(|due| due.starts_with(&month))
-    });
     Ok(Snapshot {
         month,
+        range,
         categories,
         entries,
         catalog,
@@ -370,7 +457,7 @@ async fn item(ledger: &Ledger, id: &str) -> Result<Entry, Error> {
         .await?
         .pop()
         .ok_or(Error::NotFound("Transaction not found"))?;
-    snapshot(ledger, row.text())
+    snapshot(ledger, Filter::Month { month: row.text() })
         .await?
         .entries
         .into_iter()

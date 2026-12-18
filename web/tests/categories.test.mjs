@@ -65,6 +65,27 @@ test('group rollups separate expected bills, count shared funds once and include
   assert.equal(monthlySpend({ [period]: previous }, rows[3]).get(period), 0)
 })
 
+test('a trailing year scales shared and category funds once without changing monthly edits', () => {
+  const month = {
+    month: '2026-05',
+    range: { key: 'year', start: '2025-05-11', end: '2026-05-10' },
+    catalog: { Coffee: null, Lunch: null },
+    groups: [{ id: 'food', name: 'Food', categories: ['Coffee', 'Lunch'], unassigned: 250 }],
+    categories: [{ name: 'Coffee', limit: 1050 }],
+    entries: [
+      { date: '2025-06-12', category: 'Coffee', amount: 300, kind: 'expense' },
+      { date: '2026-05-10', category: 'Lunch', amount: 500, kind: 'bill' },
+    ],
+  }
+  const totals = summarize(month, month.range.end)
+  const [food] = spendingRows(month, totals)
+  assert.deepEqual([food.spent, food.expected, food.unassigned, food.budget], [300, 500, 3000, 15600])
+  assert.equal(food.budget, totals.budget)
+  assert.equal(food.members.find((row) => row.name === 'Coffee').budget, 12600)
+  assert.equal(food.group.unassigned, 250)
+  assert.equal(month.categories[0].limit, 1050)
+})
+
 test('category order keeps groups intact and ranks projected spending and shared budgets once', () => {
   const month = {
     month: '2026-01',
@@ -117,6 +138,23 @@ test('monthly bars include refunds and paid bills in the due month, not unpaid b
   assert.deepEqual(names(), ['Late', 'Return', 'Outside', 'Cafe'])
   assert.deepEqual(names(new Set(['Coffee', 'Food'])), ['Late', 'Return', 'Cafe'])
   assert.deepEqual(names(new Set(['Food']), '2026-02-01'), ['Return'])
+})
+
+test('range transactions use inclusive allocations and only payments posted by the end', () => {
+  const range = { key: 'year', start: '2025-05-11', end: '2026-05-10' }
+  const entries = [
+    { name: 'Prepaid', category: 'Food', kind: 'expense', date: '2025-05-09', dueDate: range.start },
+    { name: 'Old bill', category: 'Food', kind: 'expense', date: range.start, dueDate: '2025-05-10' },
+    { name: 'Return', category: 'Food', kind: 'refund', date: range.end },
+    { name: 'Later', category: 'Food', kind: 'expense', date: '2026-05-11', dueDate: range.end },
+    { name: 'Next bill', category: 'Food', kind: 'expense', date: range.end, dueDate: '2026-05-11' },
+    { name: 'Pending', category: 'Food', kind: 'bill', date: range.end },
+    { name: 'Other', category: 'Fuel', kind: 'expense', date: range.end },
+  ]
+  assert.deepEqual(
+    categoryTransactions(entries, range, new Set(['Food'])).map((entry) => entry.name),
+    ['Return', 'Prepaid'],
+  )
 })
 
 test('YTD includes this month, averages include zero months but not the partial month', () => {

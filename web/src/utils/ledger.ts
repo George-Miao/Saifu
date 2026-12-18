@@ -66,8 +66,16 @@ export type CategoryGroup = {
   unassigned: number
 }
 
+export const rangeLabels = { ytd: 'Year to date', year: 'Past 1 year', all: 'All time' }
+export type RangeKey = keyof typeof rangeLabels
+
+export function isRange(value: string): value is RangeKey {
+  return Object.hasOwn(rangeLabels, value)
+}
+
 export type Month = {
   month: string
+  range?: { key: RangeKey; start: string; end: string }
   catalog: Catalog
   categories: { name: string; limit: number }[]
   groups?: CategoryGroup[]
@@ -101,8 +109,34 @@ export function sortTransactions(newestFirst: Entry[], order: TransactionOrder) 
   return newestFirst.toSorted(orders[order])
 }
 
+const dayMs = 86_400_000
+
+function monthIndex(day: string) {
+  return Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7))
+}
+
+function monthDays(month: string) {
+  const last = new Date(`${month}-01`)
+  last.setUTCMonth(last.getUTCMonth() + 1, 0)
+  return last.getUTCDate()
+}
+
 export function summarize(month: Month, today: string) {
-  const categories = month.categories.map((c) => ({ ...c, spent: 0, reserved: 0 }))
+  const { range } = month
+  // A rolling year touches up to 13 calendar months but covers 12 monthly budgets.
+  const months = !range
+    ? 1
+    : range.key === 'year'
+      ? 12
+      : monthIndex(range.end) - monthIndex(range.start) + 1
+  const inPeriod = (day: string) =>
+    range ? day >= range.start && day <= range.end : day.startsWith(month.month)
+  const categories = month.categories.map(({ name, limit }) => ({
+    name,
+    limit: limit * months,
+    spent: 0,
+    reserved: 0,
+  }))
   const byName = new Map(categories.map((c) => [c.name, c]))
   const bills: Entry[] = []
   const payments: Entry[] = []
@@ -112,13 +146,15 @@ export function summarize(month: Month, today: string) {
     cashSpent = 0,
     reserved = 0,
     unresolved = 0
-  const [year, number] = month.month.split('-').map(Number)
-  const daily = Array<number>(new Date(year, number, 0).getDate()).fill(0)
+  // ISO calendar dates parse at UTC midnight, independent of DST in the browser.
+  const start = range ? Date.parse(range.start) : 0
+  const days = range ? (Date.parse(range.end) - start) / dayMs + 1 : monthDays(month.month)
+  const daily = Array<number>(days).fill(0)
   for (const entry of month.entries) {
     const { kind, category, amount, date, dueDate } = entry
     const allocation = dueDate ?? date
     const net = kind === 'refund' ? -amount : amount
-    if (kind !== 'bill' && date.startsWith(month.month)) {
+    if (kind !== 'bill' && inPeriod(date)) {
       transactions.push(entry)
       if (kind === 'credit' || kind === 'hold') unresolved++
       if (date <= today) {
@@ -127,7 +163,7 @@ export function summarize(month: Month, today: string) {
       }
     }
     // A paid bill posts once, but consumes its original reservation in the due month.
-    if (!allocation.startsWith(month.month)) continue
+    if (!inPeriod(allocation)) continue
     if (dueDate) payments.push(entry)
     if (kind !== 'bill' && kind !== 'expense' && kind !== 'refund') continue
     let group = byName.get(category)
@@ -141,7 +177,10 @@ export function summarize(month: Month, today: string) {
       group.reserved += amount
       reserved += amount
     } else {
-      daily[Number(allocation.slice(-2)) - 1] += net
+      const index = range
+        ? (Date.parse(allocation) - start) / dayMs
+        : Number(allocation.slice(-2)) - 1
+      daily[index] += net
       group.spent += net
       spent += net
     }
@@ -150,8 +189,9 @@ export function summarize(month: Month, today: string) {
   payments.sort((a, b) => b.date.localeCompare(a.date))
   transactions.sort((a, b) => b.date.localeCompare(a.date))
   const unassigned = month.groups?.reduce((sum, group) => sum + group.unassigned, 0) ?? 0
-  const budget = categories.reduce((total, c) => total + c.limit, unassigned)
+  const budget = categories.reduce((total, c) => total + c.limit, unassigned * months)
   return {
+    months,
     categories,
     bills,
     payments,

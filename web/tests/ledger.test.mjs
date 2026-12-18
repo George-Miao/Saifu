@@ -15,6 +15,65 @@ const rent = {
 const categories = [{ name: 'Home', limit: 110000 }]
 const today = '2025-01-03'
 
+test('year to date separates posting and budget dates at New Year and stops today', () => {
+  const previous = { ...rent, id: '2', date: '2024-12-31', dueDate: '2025-01-01', amount: 400 }
+  const current = { ...rent, id: '3', date: today, dueDate: undefined, amount: 800 }
+  const future = { ...current, id: '4', date: '2025-01-04' }
+  const totals = summarize(
+    {
+      month: '2025-01',
+      range: { key: 'ytd', start: '2025-01-01', end: today },
+      categories,
+      entries: [previous, rent, current, future],
+    },
+    today,
+  )
+
+  assert.deepEqual(totals.transactions, [current, rent])
+  assert.deepEqual(totals.payments, [previous])
+  assert.deepEqual(totals.daily, [400, 0, 800])
+  assert.equal(totals.cashSpent, 99800)
+  assert.equal(totals.left, 108800)
+})
+
+test('a rolling year includes leap day but counts exactly 12 monthly limits and group reserves', () => {
+  const entry = { ...rent, id: '2', date: '2024-02-29', dueDate: undefined, amount: 400 }
+  const totals = summarize(
+    {
+      month: '2025-01',
+      range: { key: 'year', start: '2024-01-04', end: today },
+      categories,
+      groups: [{ name: 'Household', unassigned: 1000, categories: ['Home'] }],
+      entries: [entry, rent],
+    },
+    today,
+  )
+
+  assert.equal(totals.daily.length, 366)
+  assert.equal(totals.daily[56], 400)
+  assert.equal(totals.daily[362], 99000)
+  assert.equal(totals.budget, 1332000)
+  assert.equal(totals.categories[0].limit, 1320000)
+  assert.equal(totals.spent, 99400)
+  assert.equal(categories[0].limit, 110000)
+})
+
+test('all time counts one budget per calendar month including gaps and a partial current month', () => {
+  const totals = summarize(
+    {
+      month: '2025-01',
+      range: { key: 'all', start: '2023-12-01', end: today },
+      categories,
+      entries: [rent],
+    },
+    today,
+  )
+  assert.equal(totals.budget, 1540000)
+  assert.equal(totals.daily.length, 400)
+  assert.equal(totals.spent, rent.amount)
+  assert.equal(totals.cashSpent, rent.amount)
+})
+
 test('a late bill replaces its December reservation without inventing a December payment', () => {
   const due = summarize({ month: '2024-12', categories, entries: [rent] }, today)
   const posted = summarize({ month: '2025-01', categories: [], entries: [rent] }, today)
