@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useMediaQuery } from '@base-ui/react/unstable-use-media-query'
-import { useLocation } from 'wouter'
-import { useSearch } from 'wouter/use-browser-location'
+import { useLocation, useSearch } from 'wouter'
 import {
   ArrowDown01,
   ArrowDown10,
@@ -25,17 +24,17 @@ import {
   type CategoryOrder,
   type History,
   type SpendingRow,
-  type Totals,
 } from './categories'
 import { BudgetRows } from './BudgetRows'
-import { CategoryDetails } from './CategoryDetails'
+import { CategoryDetails, PendingDetails } from './CategoryDetails'
 import { CategoryDialog, type CategoryDraft } from './CategoryDialog'
 import { ChoiceMenu } from './ChoiceMenu'
 import { Spending } from './Spending'
 import { GroupDialog } from './GroupDialog'
 import { IconButton } from './IconButton'
 import { Modal, useModal } from './Modal'
-import type { CategoryGroup, Entry, Month, TransactionOrder } from './ledger'
+import type { CategoryGroup, Entry, Ledger, TransactionOrder } from './ledger'
+import { Skeleton, SkeletonRows } from './Skeleton'
 import { useNumbers } from './Numbers'
 import type { BudgetSaved } from './useBudget'
 import s from './Categories.module.css'
@@ -92,9 +91,8 @@ const sortChoices = {
 }
 
 type Props = {
-  month: Month
-  today: string
-  totals: Totals
+  ledger?: Ledger
+  period?: string
   order: CategoryOrder
   onOrderChange: (order: CategoryOrder) => void
   refresh: () => void
@@ -103,9 +101,8 @@ type Props = {
 }
 
 export function Categories({
-  month,
-  today,
-  totals,
+  ledger,
+  period,
   order,
   onOrderChange,
   refresh,
@@ -113,7 +110,8 @@ export function Categories({
   renderEntry,
 }: Props) {
   const { money } = useNumbers()
-  const { catalog, month: period } = month
+  const { month, totals } = ledger ?? {}
+  const catalog = month?.catalog
   const [draft, setDraft] = useState<CategoryDraft>()
   const [group, setGroup] = useState<CategoryGroup | 'new'>()
   const [query, setQuery] = useState('')
@@ -124,7 +122,8 @@ export function Categories({
   const [rename, setRename] = useState<{ previous: string; name: string; returnFocus: boolean }>()
   const category = params.get('category')
   // Keep the drawer open on the old row until the refreshed month contains its replacement.
-  const replacement = rename && category === rename.previous && Object.hasOwn(catalog, rename.name)
+  const replacement =
+    rename && catalog && category === rename.previous && Object.hasOwn(catalog, rename.name)
   // Tapping the pencil blurs the inline editor before opening the dialog.
   const editAfterRename =
     draft && draft !== 'budget' && draft.existing && draft.name === rename?.previous
@@ -140,13 +139,20 @@ export function Categories({
   const drawer = useModal(() => navigate(paths.Categories, { replace: true }))
   const detail = useRef<HTMLElement>(null)
   const listTitle = useRef<HTMLHeadingElement>(null)
-  const budgeted = totals.budget > 0
-  const elapsed = today.startsWith(period) ? Number(today.slice(-2)) / totals.daily.length : 1
+  const budgeted = totals && totals.budget > 0
+  const elapsed =
+    ledger && ledger.today.startsWith(ledger.month.month)
+      ? Number(ledger.today.slice(-2)) / ledger.totals.daily.length
+      : 1
 
   useEffect(() => {
+    if (!month) {
+      setHistory(undefined)
+      return
+    }
     const controller = new AbortController()
     const { signal } = controller
-    api(`/api/categories/history?month=${period}`, { signal })
+    api(`/api/categories/history?month=${month.month}`, { signal })
       .then((response) => {
         if (!response.ok) throw Error(String(response.status))
         return response.json()
@@ -158,7 +164,7 @@ export function Categories({
         if (!signal.aborted) setHistory(null)
       })
     return () => controller.abort()
-  }, [month.entries, period])
+  }, [month?.entries, period])
 
   useEffect(() => {
     if (!rename) return
@@ -169,14 +175,14 @@ export function Categories({
     setRename(undefined)
   }, [rename, replacement, category, navigate, editAfterRename])
 
-  const previous = monthOffset(period, -1)
-  const last = history?.[previous]
+  const previous = period && monthOffset(period, -1)
+  const last = previous ? history?.[previous] : undefined
   const showUncategorized = selectedId === 'category:'
   const rows = useMemo(
-    () => spendingRows(month, totals, last, order, showUncategorized),
-    [month, totals, last, order, showUncategorized],
+    () => (ledger ? spendingRows(ledger.month, ledger.totals, last, order, showUncategorized) : []),
+    [ledger, last, order, showUncategorized],
   )
-  const hasCategories = useMemo(() => Object.keys(catalog).length > 0, [catalog])
+  const hasCategories = useMemo(() => !catalog || Object.keys(catalog).length > 0, [catalog])
   let selected: SpendingRow | undefined
   if (selectedId) {
     for (const row of rows) {
@@ -184,8 +190,9 @@ export function Categories({
       if (selected) break
     }
   }
-  const label = monthFormat.format(new Date(`${period}-01T12:00:00`))
-  const benchmark = budgeted ? 'Budget' : monthFormat.format(new Date(`${previous}-01T12:00:00`))
+  const label = period && monthFormat.format(new Date(`${period}-01T12:00:00`))
+  const benchmark =
+    budgeted || !previous ? 'Budget' : monthFormat.format(new Date(`${previous}-01T12:00:00`))
   const comparison = budgeted
     ? totals.budget
     : history
@@ -218,6 +225,7 @@ export function Categories({
 
   async function renameCategory(item: SpendingRow, name: string, returnFocus: boolean) {
     const previous = item.name
+    if (!catalog) return
     const invalid = categoryNameError(name, catalog, previous)
     if (invalid) return invalid
 
@@ -245,11 +253,12 @@ export function Categories({
   }
 
   function details() {
+    if (!ledger) return <PendingDetails inDrawer={compact} selected={!!selectedId} />
     return (
       <CategoryDetails
-        month={month}
-        today={today}
-        totals={totals}
+        month={ledger.month}
+        today={ledger.today}
+        totals={ledger.totals}
         rows={rows}
         selected={selected}
         history={history}
@@ -281,13 +290,19 @@ export function Categories({
   return (
     <>
       <div className={app.actions}>
-        <IconButton icon={Wallet} label="Set budget" onClick={setBudget} />
+        <IconButton icon={Wallet} label="Set budget" disabled={!ledger} onClick={setBudget} />
         {hasCategories && (
-          <IconButton icon={FolderPlus} label="New group" onClick={() => setGroup('new')} />
+          <IconButton
+            icon={FolderPlus}
+            label="New group"
+            disabled={!ledger}
+            onClick={() => setGroup('new')}
+          />
         )}
         <IconButton
           icon={Plus}
           label="New category"
+          disabled={!ledger}
           onClick={() => setDraft({ name: query.trim() })}
         />
       </div>
@@ -295,15 +310,23 @@ export function Categories({
         <div className={s.primary}>
           <div className={`${app.card} ${s.summary}`}>
             <span>
-              <b>{money(totals.spent + totals.reserved)}</b>
-              Spent in {label}
+              <b>{totals ? money(totals.spent + totals.reserved) : <Skeleton />}</b>
+              Spent in {label ?? <Skeleton width="3ch" />}
             </span>
             <Ring rows={rows} target={comparison} />
             <span>
-              <b>{comparison === undefined ? '-' : money(comparison)}</b>
-              {budgeted ? 'Total budget' : `Spent in ${benchmark}`}
+              <b>
+                {!ledger || (comparison === undefined && history === undefined) ? (
+                  <Skeleton />
+                ) : comparison === undefined ? (
+                  '-'
+                ) : (
+                  money(comparison)
+                )}
+              </b>
+              {!ledger || budgeted ? 'Total budget' : `Spent in ${benchmark}`}
             </span>
-            {!!totals.reserved && <small>Includes {money(totals.reserved)} expected</small>}
+            {!!totals?.reserved && <small>Includes {money(totals.reserved)} expected</small>}
           </div>
           <section className={`${app.card} ${s.list}`}>
             <div className={s.top}>
@@ -327,30 +350,32 @@ export function Categories({
                 onChange={onOrderChange}
               />
             </div>
-            <BudgetRows
-              rows={rows}
-              search={query.trim().toLowerCase()}
-              selected={selected?.id}
-              opensDrawer={compact}
-              show={show}
-              editGroup={setGroup}
-              previousMonth={!budgeted && history ? benchmark : undefined}
-              elapsed={elapsed}
-              saved={budgetSaved}
-            />
+            {!ledger ? (
+              <SkeletonRows count={8} icon />
+            ) : (
+              <BudgetRows
+                rows={rows}
+                search={query.trim().toLowerCase()}
+                selected={selected?.id}
+                opensDrawer={compact}
+                show={show}
+                editGroup={setGroup}
+                previousMonth={!budgeted && history ? benchmark : undefined}
+                elapsed={elapsed}
+                saved={budgetSaved}
+              />
+            )}
           </section>
         </div>
         {!compact ? (
           <aside ref={detail} className={s.details} tabIndex={-1} aria-label="Category details">
-            {!selected && (
-              <Spending totals={totals} today={today} period={period} start={setBudget} />
-            )}
-            <div className={app.card} key={selected?.id ?? 'all'}>
+            {!selected && (ledger || !selectedId) && <Spending ledger={ledger} start={setBudget} />}
+            <div className={app.card} key={selectedId ?? 'all'}>
               {details()}
             </div>
           </aside>
         ) : (
-          selected && (
+          (selected || (!ledger && selectedId)) && (
             <Modal
               state={drawer}
               drawer={{ container: page, key: selectedId }}
@@ -361,7 +386,7 @@ export function Categories({
           )
         )}
       </div>
-      {draft && !editAfterRename && (
+      {month && draft && !editAfterRename && (
         <CategoryDialog
           month={month}
           draft={draft}
@@ -369,7 +394,7 @@ export function Categories({
           saved={saved}
         />
       )}
-      {group && (
+      {month && group && (
         <GroupDialog
           month={month}
           group={group === 'new' ? undefined : group}

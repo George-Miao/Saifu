@@ -6,7 +6,7 @@ import { category } from './categories'
 import { CategoryLink } from './CategoryLink'
 import app from './App.module.css'
 import { Editor, useMatching, type Matching, type ScheduleDraft } from './Editor'
-import { frequencies, type Catalog, type Month } from './ledger'
+import { frequencies, type Catalog, type Ledger } from './ledger'
 import { Modal, useModal } from './Modal'
 import { Skeleton, SkeletonRows } from './Skeleton'
 import { useNumbers } from './Numbers'
@@ -80,18 +80,17 @@ function MatchingForm({
 }
 
 export function Schedules({
-  month,
-  today,
+  ledger,
   managing,
   close,
   saved,
 }: {
-  month: Month
-  today: string
+  ledger?: Ledger
   managing: boolean
   close: () => void
   saved: () => void
 }) {
+  const month = ledger?.month
   const [list, setList] = useState<ScheduleList>()
   const [suggestion, setSuggestion] = useState<ScheduleDraft>()
   const [archiving, setArchiving] = useState<string>()
@@ -106,6 +105,7 @@ export function Schedules({
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (!month) return
     const controller = new AbortController()
     setError('')
     api('/api/schedules', { signal: controller.signal })
@@ -171,23 +171,23 @@ export function Schedules({
       </p>
       <IconButton icon={RefreshCw} label="Reload Recurrings" onClick={refresh} />
     </div>
-  ) : !list ? (
-    <div role="status" className={s.note}>
-      Loading recurrings...
-    </div>
+  ) : !list || !month ? (
+    <SkeletonRows count={3} />
   ) : null
 
   return (
     <>
-      <section className={`${app.card} ${s.suggestions}`}>
+      <section className={`${app.card} ${s.suggestions}`} aria-busy={!error && (!month || !list)}>
         <div className={app.heading}>
           <h2>
             Suggested
-            {list && <span className={app.count}>{list.suggestions.length}</span>}
+            <span className={app.count}>
+              {list && month ? list.suggestions.length : <Skeleton width="1ch" />}
+            </span>
           </h2>
         </div>
         {!managing && feedback}
-        {list && (
+        {month && list && (
           <ul>
             {list.suggestions.map((bill) => (
               <li key={`${bill.name}:${bill.amount}`}>
@@ -203,11 +203,11 @@ export function Schedules({
           </ul>
         )}
       </section>
-      {suggestion && (
+      {ledger && suggestion && (
         <Editor
           mode="bill"
-          month={month}
-          today={today}
+          month={ledger.month}
+          today={ledger.today}
           suggestion={suggestion}
           matchDays={list?.matchDays}
           close={() => setSuggestion(undefined)}

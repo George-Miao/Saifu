@@ -74,6 +74,12 @@ export type Month = {
   entries: Entry[]
 }
 
+export type Ledger = {
+  month: Month
+  today: string
+  totals: ReturnType<typeof summarize>
+}
+
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const whole = new Intl.NumberFormat('en-US', {
   style: 'currency',

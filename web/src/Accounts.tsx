@@ -27,6 +27,7 @@ import { IconButton } from './IconButton'
 import { Mcp } from './Mcp'
 import { Modal, useModal } from './Modal'
 import { useNumbers } from './Numbers'
+import { Skeleton, SkeletonRows } from './Skeleton'
 import app from './App.module.css'
 import editor from './Editor.module.css'
 import s from './Accounts.module.css'
@@ -641,6 +642,7 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
   const [selections, setSelections] = useState(() => new Map<string, Set<string>>())
 
   useEffect(() => {
+    if (!ready) return
     const controller = new AbortController()
     const fallback = 'Could not load accounts.'
     setLoadError('')
@@ -661,7 +663,7 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
         if (!controller.signal.aborted) setSaving(false)
       })
     return () => controller.abort()
-  }, [revision])
+  }, [ready, revision])
 
   function open(next?: Edit) {
     setEdit(next)
@@ -704,15 +706,13 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
       </div>
     )
   }
-  if (!banks) return <p role="status">Loading accounts…</p>
-
-  const staleBefore = Date.now() / 1000 - banks.staleHours * 3600
+  const staleBefore = banks ? Date.now() / 1000 - banks.staleHours * 3600 : 0
   let assets = 0,
     debt = 0,
     count = 0,
     stale = false
   const groups = new Map<string, Account[]>()
-  for (const account of banks.accounts) {
+  for (const account of banks?.accounts ?? []) {
     const group = groups.get(account.connection)
     if (group) group.push(account)
     else groups.set(account.connection, [account])
@@ -723,10 +723,10 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
     else debt += account.balance
   }
 
-  const disconnected = banks.connections.some(
+  const disconnected = banks?.connections.some(
     (c) => !c.active && groups.get(c.id)?.some((a) => a.selected),
   )
-  const connections = banks.connections.map((connection, i) => {
+  const connections = banks?.connections.map((connection, i) => {
     const provider = providers.find((p) => p.id === connection.provider.toLowerCase())
     const name = provider?.name ?? connection.provider
     return {
@@ -738,12 +738,21 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
   })
   return (
     <div className={s.page}>
-      <div className={app.grid}>
+      <div className={app.grid} aria-busy={!banks}>
         <section className={app.hero}>
           <div className={app.kicker}>
             <Wallet size={19} /> Net Worth · USD
           </div>
-          {count ? (
+          {!banks ? (
+            <>
+              <strong>
+                <Skeleton width="4.5ch" />
+              </strong>
+              <div className={app.legend}>
+                <Skeleton width="20ch" />
+              </div>
+            </>
+          ) : count ? (
             <>
               <strong>{money(assets + debt)}</strong>
               <div className={app.legend}>
@@ -760,10 +769,10 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
           )}
           <div className={app.stats}>
             <div>
-              Assets<b>{money(assets)}</b>
+              Assets<b>{banks ? money(assets) : <Skeleton />}</b>
             </div>
             <div>
-              Liabilities<b>{money(debt)}</b>
+              Liabilities<b>{banks ? money(debt) : <Skeleton />}</b>
             </div>
           </div>
         </section>
@@ -782,19 +791,20 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
                   icon={Plus}
                   tone="accent"
                   label={`Connect ${provider.name}`}
-                  disabled={!banks.enabled || saving}
+                  disabled={!banks?.enabled || saving}
                   onClick={() => open({ action: 'Connect', provider })}
                 />
               </li>
             ))}
           </ul>
-          {!banks.enabled && (
+          {banks && !banks.enabled && (
             <p>Bank sync is off. Set SAIFU_BANK_KEY on the server to enable it.</p>
           )}
           <h3>Bank connections</h3>
-          {connections.length === 0 && <small>No connected banks yet.</small>}
+          {!connections && <SkeletonRows count={1} />}
+          {connections?.length === 0 && <small>No connected banks yet.</small>}
           <ul aria-label="Bank connections">
-            {connections.map(({ connection, provider, label, accounts }) => {
+            {connections?.map(({ connection, provider, label, accounts }) => {
               const locked = saving || selections.has(connection.id)
               return (
                 <li key={connection.id}>
@@ -805,7 +815,7 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
                       {accounts.length === 1 ? 'account' : 'accounts'}
                     </small>
                   </div>
-                  {banks.enabled && (
+                  {banks?.enabled && (
                     <div className={s.controls}>
                       {provider && (
                         <IconButton
@@ -835,34 +845,35 @@ export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => vo
       </div>
       <Mcp ready={ready} />
       {!edit && saving && <div role="status">Updating accounts…</div>}
-      {!edit && error && !banks.connections.some((connection) => connection.warning === error) && (
+      {!edit && error && !banks?.connections.some((connection) => connection.warning === error) && (
         <div className={s.warning} role="alert">
           {error}
         </div>
       )}
-      {connections.map(({ connection, label, accounts }) => (
-        <ConnectionCard
-          key={connection.id}
-          connection={connection}
-          label={label}
-          changed={selections.get(connection.id) ?? noChanges}
-          setChanged={(next) =>
-            setSelections((prev) => {
-              const updated = new Map(prev)
-              if (next.size) updated.set(connection.id, next)
-              else updated.delete(connection.id)
-              return updated
-            })
-          }
-          accounts={accounts}
-          staleBefore={staleBefore}
-          staleHours={banks.staleHours}
-          enabled={banks.enabled}
-          saving={saving}
-          change={change}
-          open={open}
-        />
-      ))}
+      {banks &&
+        connections?.map(({ connection, label, accounts }) => (
+          <ConnectionCard
+            key={connection.id}
+            connection={connection}
+            label={label}
+            changed={selections.get(connection.id) ?? noChanges}
+            setChanged={(next) =>
+              setSelections((prev) => {
+                const updated = new Map(prev)
+                if (next.size) updated.set(connection.id, next)
+                else updated.delete(connection.id)
+                return updated
+              })
+            }
+            accounts={accounts}
+            staleBefore={staleBefore}
+            staleHours={banks.staleHours}
+            enabled={banks.enabled}
+            saving={saving}
+            change={change}
+            open={open}
+          />
+        ))}
       {edit && (
         <BankDialog edit={edit} change={change} saving={saving} error={error} modal={modal} />
       )}

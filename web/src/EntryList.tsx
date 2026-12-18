@@ -5,6 +5,7 @@ import { CategoryTag } from './CategoryLink'
 import { IconButton } from './IconButton'
 import { transactionName, type Entry } from './ledger'
 import { useNumbers } from './Numbers'
+import { Skeleton } from './Skeleton'
 import s from './EntryList.module.css'
 
 const dayLabel = new Intl.DateTimeFormat('en-US', {
@@ -17,11 +18,44 @@ export function DatedEntries({
   entries,
   renderEntry,
   heading: Heading = 'h3',
+  pendingRows = 4,
 }: {
-  entries: Entry[]
+  entries: Entry[] | undefined
+  pendingRows?: number
   renderEntry: (entry: Entry) => ReactNode
   heading?: 'h3' | 'h4'
 }) {
+  if (!entries) {
+    return (
+      <div className={s.entries} aria-hidden>
+        {Array.from({ length: pendingRows }, (_, i) => (
+          <Fragment key={i}>
+            {i % 4 === 0 && (
+              <div className={s.day}>
+                <Skeleton width="17ch" />
+              </div>
+            )}
+            <div className={s.row}>
+              <div className={s.info}>
+                <span className={s.name}>
+                  <Skeleton width={i % 2 ? '12ch' : '17ch'} />
+                </span>
+                <div className={s.metadata}>
+                  <Skeleton width="10ch" />
+                </div>
+              </div>
+              <b className={s.amount}>
+                <Skeleton />
+              </b>
+              <span className={s.check}>
+                <Skeleton width="10px" height="10px" />
+              </span>
+            </div>
+          </Fragment>
+        ))}
+      </div>
+    )
+  }
   // Separate adjacent days without regrouping an amount or name sort.
   return (
     <div className={s.entries}>

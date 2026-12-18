@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter: stable;
   --bg: light-dark(#f5f6fb, #10111b);
   --panel: light-dark(#fff, #1b1d2b);
   --ink: light-dark(#191a31, #faf9ff);
@@ -602,7 +603,7 @@ svg {
   color: white;
 }
 /* The font's asterisks sit above the center of its digits. */
-.app[data-hide-numbers='true'] :is(.hero strong, .stats b) {
+.app[data-hide-numbers='true'] :is(.hero strong, .stats b):not(:has(> [aria-hidden])) {
   translate: 0 0.21em;
 }
 .hero.welcome {
@@ -634,7 +635,7 @@ svg {
 .welcome > button:hover {
   background: #deffbc;
 }
-.cash span {
+.cash > div > span {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -800,11 +801,15 @@ button.iconButton {
   font-size: 13px;
 }
 .dial svg,
+.emptyDial,
 .dial .badge[data-emoji] {
   grid-area: 1 / 1;
   width: 64px;
   height: 64px;
   border-radius: 50%;
+}
+.emptyDial {
+  border: 3.5px solid var(--line);
 }
 .dial .badge[data-emoji] {
   background: none;
@@ -855,7 +860,7 @@ button.iconButton {
     padding-inline: 10px;
     gap: 5px;
   }
-  .filters button[aria-pressed] span {
+  .filters button[aria-pressed] span:not([aria-hidden]) {
     display: none;
   }
 }

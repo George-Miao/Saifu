@@ -1,13 +1,20 @@
 import { ArrowUpRight, Eye, EyeOff, Plus, Wallet } from 'lucide-react'
 import { Link } from 'wouter'
-import type { Totals } from './categories'
 import { IconButton } from './IconButton'
+import type { Ledger } from './ledger'
+import { Skeleton } from './Skeleton'
 import { useNumbers } from './Numbers'
 import s from './App.module.css'
 
-function Chart({ totals, days, month }: { totals: Totals; days: number; month: string }) {
+function Chart({ ledger }: { ledger: Ledger }) {
   const { money } = useNumbers()
+  const { today, totals } = ledger
+  const period = ledger.month.month
   const { budget, spent, daily } = totals
+  const month = new Date(`${period}-01T12:00:00`).toLocaleDateString('en-US', { month: 'short' })
+  const currentMonth = today.slice(0, 7)
+  const days =
+    currentMonth === period ? Number(today.slice(-2)) : currentMonth > period ? daily.length : 0
   const end = Math.max(days, daily.findLastIndex((n) => n !== 0) + 1)
   const x = (day: number) => (100 * day) / daily.length
   // Refunds can put net spending below zero or below an earlier peak.
@@ -87,15 +94,11 @@ function Chart({ totals, days, month }: { totals: Totals; days: number; month: s
 }
 
 export function Spending({
-  totals,
-  today,
-  period,
+  ledger,
   categoriesHref,
   start,
 }: {
-  totals: Totals
-  today: string
-  period: string
+  ledger?: Ledger
   categoriesHref?: string
   start: () => void
 }) {
@@ -107,7 +110,8 @@ export function Spending({
       onClick={toggle}
     />
   )
-  if (!totals.categories.length && !totals.budget) {
+  const totals = ledger?.totals
+  if (totals && !totals.categories.length && !totals.budget) {
     return (
       <section className={`${s.hero} ${s.welcome}`}>
         <img src="/cards.svg" alt="" width="320" height="252" />
@@ -121,15 +125,12 @@ export function Spending({
       </section>
     )
   }
-  const { budget, spent, left, reserved, daily } = totals
-  const month = new Date(`${period}-01T12:00:00`).toLocaleDateString('en-US', { month: 'short' })
-  const current = today.slice(0, 7)
-  const days = current === period ? Number(today.slice(-2)) : current > period ? daily.length : 0
   return (
     <section className={s.hero}>
       <div className={s.heading}>
         <div className={s.kicker}>
-          <Wallet size={19} /> {left < 0 ? 'Over Budget' : 'Free to Spend'}
+          <Wallet size={19} />{' '}
+          {!totals ? 'Monthly budget' : totals.left < 0 ? 'Over Budget' : 'Free to Spend'}
         </div>
         {categoriesHref && (
           <Link
@@ -143,7 +144,7 @@ export function Spending({
         )}
       </div>
       <div className={s.balance}>
-        <strong>{money(Math.abs(left))}</strong>
+        <strong>{totals ? money(Math.abs(totals.left)) : <Skeleton width="4.5ch" />}</strong>
         {privacy}
       </div>
       <div className={s.legend}>
@@ -151,16 +152,22 @@ export function Spending({
         Spent <i />
         Budget pace
       </div>
-      <Chart totals={totals} days={days} month={month} />
+      {ledger ? (
+        <Chart ledger={ledger} />
+      ) : (
+        <div className={s.plot} aria-hidden>
+          <Skeleton width="100%" height="100%" />
+        </div>
+      )}
       <div className={s.stats}>
         <div>
-          Spent<b>{money(spent)}</b>
+          Spent<b>{totals ? money(totals.spent) : <Skeleton />}</b>
         </div>
         <div>
-          Expected<b>{money(reserved)}</b>
+          Expected<b>{totals ? money(totals.reserved) : <Skeleton />}</b>
         </div>
         <div>
-          Budgeted<b>{money(budget)}</b>
+          Budgeted<b>{totals ? money(totals.budget) : <Skeleton />}</b>
         </div>
       </div>
     </section>

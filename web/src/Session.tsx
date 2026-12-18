@@ -23,7 +23,7 @@ function SignIn() {
   return <a href={next === '/' ? login : `${login}?next=${encodeURIComponent(next)}`}>Sign in</a>
 }
 
-export function SessionGate({ children }: { children: (session: Session) => ReactNode }) {
+export function SessionGate({ children }: { children: (session?: Session) => ReactNode }) {
   const [state, setState] = useState<'loading' | 'offline' | 'signed-out' | Session>('loading')
   useEffect(() => {
     const controller = new AbortController()
@@ -50,6 +50,7 @@ export function SessionGate({ children }: { children: (session: Session) => Reac
       window.removeEventListener('pageshow', restore)
     }
   }, [])
+  if (state === 'loading') return children()
   if (typeof state === 'object') return children(state)
   return (
     <main className={s.session}>
@@ -60,9 +61,7 @@ export function SessionGate({ children }: { children: (session: Session) => Reac
           </h1>
           <Appearance defaultTheme="system" />
         </div>
-        {state === 'loading' ? (
-          <p role="status">Connecting...</p>
-        ) : state === 'offline' ? (
+        {state === 'offline' ? (
           <button onClick={() => location.reload()}>Reconnect</button>
         ) : (
           <SignIn />

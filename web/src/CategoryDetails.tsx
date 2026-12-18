@@ -25,6 +25,7 @@ import { DatedEntries } from './EntryList'
 import { IconButton } from './IconButton'
 import { InlineEditor } from './InlineEditor'
 import { Modal } from './Modal'
+import { Skeleton, SkeletonRows } from './Skeleton'
 import { sortTransactions, type Entry, type Month } from './ledger'
 import { useNumbers } from './Numbers'
 import { TransactionSort, type TransactionSortProps } from './TransactionSort'
@@ -242,6 +243,46 @@ type Props = {
   renderEntry: (entry: Entry) => ReactNode
 }
 
+function PendingChart() {
+  return (
+    <div className={s.trend} aria-hidden>
+      <div className={s.chart}>
+        <Skeleton width="100%" height="100%" />
+      </div>
+    </div>
+  )
+}
+
+export function PendingDetails({ inDrawer, selected }: { inDrawer: boolean; selected: boolean }) {
+  const Title = inDrawer ? Modal.Title : 'h2'
+  return (
+    <>
+      <div className={s.detailHead}>
+        <Title aria-label="Category details">
+          {selected ? <Skeleton width="12ch" /> : 'All regular categories'}
+        </Title>
+        {inDrawer && <Modal.Close className={app.iconButton} />}
+      </div>
+      <div className={s.figures} aria-hidden>
+        <span>
+          <Skeleton width="10ch" />
+          <b>
+            <Skeleton />
+          </b>
+        </span>
+        <span>
+          <Skeleton width="8ch" />
+          <b>
+            <Skeleton />
+          </b>
+        </span>
+      </div>
+      <PendingChart />
+      <SkeletonRows count={3} />
+    </>
+  )
+}
+
 function MonthlyBudget({
   period,
   values,
@@ -282,11 +323,20 @@ function MonthlyBudget({
         ) : (
           <span>
             Spent in {benchmark}
-            <b>{values && previous !== undefined ? money(previous) : '-'}</b>
+            <b>
+              {values === undefined ? (
+                <Skeleton />
+              ) : values && previous !== undefined ? (
+                money(previous)
+              ) : (
+                '-'
+              )}
+            </b>
           </span>
         )}
       </div>
       {!!expected && <small>Includes {money(expected)} expected</small>}
+      {values === undefined && <PendingChart />}
       {values && (
         <Trend
           {...trend}
@@ -347,7 +397,7 @@ function Transactions({
     [newest, transactionSort.value],
   )
   return (
-    <section className={s.activity} aria-live="polite">
+    <section className={s.activity} aria-live="polite" aria-busy={entries === undefined}>
       <div className={app.heading}>
         <h3>{transactionMonth.format(new Date(`${period}-01T12:00:00`))}</h3>
         <TransactionSort {...transactionSort} />
@@ -361,12 +411,10 @@ function Transactions({
             onClick={() => setRevision((n) => n + 1)}
           />
         </div>
-      ) : !entries ? (
-        <p role="status">Loading transactions...</p>
-      ) : entries.length ? (
-        <DatedEntries entries={entries} renderEntry={renderEntry} heading="h4" />
-      ) : (
+      ) : entries?.length === 0 ? (
         <p>No transactions this month.</p>
+      ) : (
+        <DatedEntries entries={entries} renderEntry={renderEntry} heading="h4" />
       )}
     </section>
   )
@@ -570,7 +618,9 @@ export function CategoryDetails({
           <IconButton label="Retry history" icon={RefreshCw} onClick={refresh} />
         </div>
       ) : (
-        <p role="status">Loading spending history...</p>
+        <div aria-busy="true">
+          <SkeletonRows count={3} />
+        </div>
       )}
       {breakdown && breakdown.length > 0 && (
         <table className={`${s.metrics} ${s.breakdown}`}>
