@@ -9,9 +9,10 @@
        (substr(b.bill,38) BETWEEN first_day AND last_day OR t.posted BETWEEN first_day AND last_day)
 )
 SELECT x.schedule,x.due,o.paid_on,coalesce(o.skipped,0),coalesce(o.reviewed,0),b.item,o.category,
-       s.name,coalesce(o.paid_amount,b.scheduled_amount,s.amount),s.category,s.frequency,
+       coalesce(o.paid_name,b.scheduled_name,s.name),coalesce(o.paid_amount,b.scheduled_amount,s.amount),s.category,
+       CASE WHEN EXISTS (SELECT 1 FROM schedule_changes WHERE schedule=s.id) THEN s.frequency END,
        CASE WHEN b.item IS NULL THEN s.matching ELSE b.matching END
-FROM exceptions x JOIN schedules s ON s.id=x.schedule
+FROM exceptions x JOIN series s ON s.id=x.schedule
 LEFT JOIN schedule_occurrences o ON o.schedule=x.schedule AND o.due=x.due
 LEFT JOIN bill_links b ON b.bill=x.schedule||':'||x.due
 ORDER BY x.schedule,x.due;

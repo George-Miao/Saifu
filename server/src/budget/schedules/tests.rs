@@ -354,7 +354,8 @@ async fn contract(db: Store) {
         "2000-12-31"
     );
     suggestions(&app, &ledger).await;
-    matching(ledger).await;
+    matching(ledger.clone()).await;
+    edit_details(&app, &db).await;
 }
 
 async fn matching(mut ledger: Ledger) {
@@ -476,6 +477,58 @@ async fn matching(mut ledger: Ledger) {
     );
     assert_eq!(water(&list(&app).await)["amount"], 3025);
     assert!(water(&list(&app).await).get("matching").is_none());
+}
+
+async fn edit_details(app: &Router, db: &Store) {
+    let original = json!({
+        "name":"School","category":"Lessons","amount":8800,
+        "start":"1999-03-15","frequency":"monthly"
+    });
+    let create = Request::post("/api/schedules");
+    assert_eq!(write(app, create, original).await, StatusCode::NO_CONTENT);
+    let rows = project(db, "1999-03-15", "1999-03-15").await;
+    let id = rows[0].id.split_once(':').unwrap().0;
+    let item = |action| Request::put(format!("/api/schedules/{id}:1999-03-15/{action}"));
+    let edit = || Request::put(format!("/api/schedules/{id}"));
+    assert_eq!(
+        write(app, item("pay"), json!({"paidOn":"1999-03-14"})).await,
+        StatusCode::NO_CONTENT
+    );
+    let mut change = json!({
+        "action":"edit","name":"Class","amount":1100,"category":"Study",
+        "start":"1999-01-31","frequency":"quarterly","matching":{"days":1}
+    });
+    assert_eq!(
+        write(app, edit(), change.clone()).await,
+        StatusCode::NO_CONTENT
+    );
+    let early = project(db, "1999-01-31", "1999-01-31").await;
+    assert_eq!(early[0].name, "Class");
+    assert_eq!(early[0].amount, 1100);
+    assert_eq!(early[0].category, "Study");
+    assert_eq!(early[0].frequency.as_deref(), Some("quarterly"));
+    assert!(project(db, "1999-02-01", "1999-02-28").await.is_empty());
+    assert_eq!(
+        project(db, "1999-04-01", "1999-04-30").await[0].due,
+        "1999-04-30"
+    );
+    assert_eq!(
+        write(app, item("review"), json!({"reviewed":true})).await,
+        StatusCode::NO_CONTENT
+    );
+    let paid = project(db, "1999-03-01", "1999-03-31").await;
+    assert_eq!(paid[0].name, "School");
+    assert_eq!(paid[0].amount, 8800);
+    assert!(paid[0].reviewed);
+    assert_eq!(
+        write(app, edit(), json!({"action":"archive"})).await,
+        StatusCode::NO_CONTENT
+    );
+    change["category"] = json!("Stale");
+    assert_eq!(write(app, edit(), change).await, StatusCode::NOT_FOUND);
+    let snapshot = crate::budget::tests::snapshot(app, "1999-03").await;
+    assert!(snapshot["catalog"].get("Study").is_some());
+    assert!(snapshot["catalog"].get("Stale").is_none());
 }
 
 async fn suggestions(app: &Router, ledger: &Ledger) {

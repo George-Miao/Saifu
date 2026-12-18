@@ -1,5 +1,5 @@
-INSERT INTO bill_links (item,bill,matching,scheduled_amount)
-SELECT t.id,$1,s.matching,s.amount
+INSERT INTO bill_links (item,bill,matching,scheduled_amount,scheduled_name)
+SELECT t.id,$1,s.matching,s.amount,s.name
 FROM transactions t LEFT JOIN schedules s ON s.id=substr($1,1,36)
 WHERE t.id=$2 AND t.amount=$3 AND t.decision IS NULL
   AND NOT EXISTS (SELECT 1 FROM match_ignores WHERE item=$2)

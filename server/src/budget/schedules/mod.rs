@@ -134,12 +134,31 @@ fn validate_amount(amount: i64) -> Result<(), Error> {
     Ok(())
 }
 
-fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Error> {
-    validate_amount(bill.amount)?;
-    validate_date(&bill.start)?;
-    if Cadence::parse(&bill.frequency).is_none() {
+fn validate(amount: i64, start: &str, frequency: &str) -> Result<(), Error> {
+    validate_amount(amount)?;
+    validate_date(start)?;
+    if Cadence::parse(frequency).is_none() {
         return Err(Error::Invalid("Choose a valid bill frequency"));
     }
+    Ok(())
+}
+
+impl Bill {
+    fn params(self, id: String, category: String) -> Result<[Value; 7], Error> {
+        validate(self.amount, &self.start, &self.frequency)?;
+        Ok([
+            Text(id),
+            Text(name(&self.name)?),
+            Integer(self.amount),
+            Text(category),
+            Text(self.start),
+            Text(self.frequency),
+            self.matching.store()?,
+        ])
+    }
+}
+
+fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Error> {
     let id = Uuid::new_v4().to_string();
     // A past anchor reserves earlier bills. A future anchor can be paused today.
     let since = today.min(bill.start.clone());
@@ -148,18 +167,59 @@ fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Er
         super::catalog::record(&category, bill.emoji, replace),
         sql!(
             "budget/schedules/create",
-            [
-                Text(id.clone()),
-                Text(name(&bill.name)?),
-                Integer(bill.amount),
-                Text(category),
-                Text(bill.start),
-                Text(bill.frequency),
-                bill.matching.store()?,
-            ],
+            bill.params(id.clone(), category)?
         ),
-        sql!("budget/schedules/activate", [Text(id), Text(since)],),
+        sql!("budget/schedules/activate", [Text(id), Text(since)]),
     ])
+}
+
+async fn replace(ledger: &Ledger, id: String, bill: Bill) -> Result<StatusCode, Error> {
+    let category = if bill.category.is_empty() {
+        String::new()
+    } else {
+        name(&bill.category)?
+    };
+    let emoji = bill.emoji.map_or(Value::Null, |e| Text(e.as_str().into()));
+    let results = ledger
+        .db
+        .run(vec![
+            sql!(
+                concat!(
+                    sql!("budget/schedules/editable"),
+                    sql!("budget/schedules/replace")
+                ),
+                bill.params(id.clone(), category)?,
+            ),
+            sql!(
+                concat!(
+                    sql!("budget/schedules/editable"),
+                    sql!("budget/schedules/backdate")
+                ),
+                [Text(id.clone())],
+            ),
+            sql!(
+                concat!(
+                    sql!("budget/schedules/editable"),
+                    sql!("budget/schedules/category")
+                ),
+                [Text(id), emoji],
+            ),
+        ])
+        .await?;
+    if results[0].is_empty() {
+        return Err(Error::NotFound("No schedule available for that change"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Edit {
+    Bill(Bill),
+    Criteria {
+        amount: i64,
+        matching: Option<Matching>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -168,10 +228,7 @@ enum Change {
     Pause {},
     Resume {},
     Archive {},
-    Edit {
-        amount: i64,
-        matching: Option<Matching>,
-    },
+    Edit(Edit),
 }
 
 async fn change(
@@ -183,7 +240,8 @@ async fn change(
         Change::Pause {} => "paused",
         Change::Resume {} => "active",
         Change::Archive {} => "archived",
-        Change::Edit { amount, matching } => {
+        Change::Edit(Edit::Bill(bill)) => return replace(&ledger, id, bill).await,
+        Change::Edit(Edit::Criteria { amount, matching }) => {
             validate_amount(amount)?;
             return matching::save(&ledger, id, Some(amount), matching).await;
         }
@@ -209,7 +267,7 @@ pub(super) struct Occurrence {
     pub due: String,
     pub paid_on: Option<String>,
     pub reviewed: bool,
-    pub frequency: String,
+    pub frequency: Option<String>,
     pub matching: Option<Arc<Rule>>,
 }
 
@@ -234,6 +292,7 @@ pub(super) fn queries(window: &Window) -> [Statement; 2] {
         sql!(
             concat!(
                 sql!("budget/schedules/window"),
+                sql!("budget/schedules/series"),
                 sql!("budget/schedules/periods")
             ),
             window.params(),
@@ -243,6 +302,7 @@ pub(super) fn queries(window: &Window) -> [Statement; 2] {
         sql!(
             concat!(
                 sql!("budget/schedules/window"),
+                sql!("budget/schedules/series"),
                 sql!("budget/schedules/exceptions")
             ),
             window.params(),
@@ -279,7 +339,7 @@ pub(super) fn occurrences(mut results: impl Iterator<Item = Vec<Row>>) -> Vec<Oc
             let amount = row.number();
             let default_category = row.text();
             let category = category.unwrap_or(default_category);
-            let frequency = row.text();
+            let frequency = row.optional();
             let matching = Matching::read(&mut row)
                 .rule(&name, amount, linked)
                 .map(Arc::new);
@@ -329,7 +389,7 @@ pub(super) fn occurrences(mut results: impl Iterator<Item = Vec<Row>>) -> Vec<Oc
                 name: bill.name.clone(),
                 amount: bill.amount,
                 category: category.unwrap_or_else(|| bill.category.clone()),
-                frequency: bill.frequency.clone(),
+                frequency: Some(bill.frequency.clone()),
                 matching: matching.clone(),
             });
         }

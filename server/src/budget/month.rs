@@ -224,7 +224,7 @@ impl Entry {
             category: occurrence.category,
             kind: kind.into(),
             due_date,
-            frequency: Some(occurrence.frequency),
+            frequency: occurrence.frequency,
             bank: None,
             possible_payment: false,
             matching: occurrence.matching,

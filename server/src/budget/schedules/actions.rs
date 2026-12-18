@@ -64,19 +64,18 @@ async fn apply(ledger: Ledger, id: &str, action: Action) -> Result<StatusCode, E
     let (schedule, due) = id.split_once(':').ok_or(MISSING)?;
     validate_date(due)?;
     let day = date(due);
-    // The anchor and frequency are immutable. All mutable eligibility checks belong
-    // in the write so a concurrent payment, skip or pause cannot be overwritten.
+    // The write rechecks the cadence. Settled dates remain reviewable even
+    // when an edit moved the anchor or changed the frequency.
     let mut row = ledger
         .db
         .query(sql!("budget/schedules/recurrence", [Text(schedule.into())],))
         .await?
         .pop()
         .ok_or(MISSING)?;
-    let anchor = date(&row.text());
-    let cadence = Cadence::parse(&row.text()).expect("validated schedule frequency");
-    if cadence.dates(anchor, day, day).next().is_none() {
-        return Err(MISSING);
-    }
+    let start = row.text();
+    let frequency = row.text();
+    let cadence = Cadence::parse(&frequency).expect("validated schedule frequency");
+    let scheduled = cadence.dates(date(&start), day, day).next().is_some();
 
     let (paid_on, skipped, reviewed, category) = match action {
         Action::Skip => (Null, 1, 0, Null),
@@ -95,6 +94,8 @@ async fn apply(ledger: Ledger, id: &str, action: Action) -> Result<StatusCode, E
                 Integer(reviewed),
                 category,
                 Text(schedule.into()),
+                if scheduled { Text(start) } else { Null },
+                Text(frequency),
             ],
         ))
         .await?;
