@@ -58,6 +58,36 @@ test('unknown debits count, but unresolved credits and possible duplicates stay 
   assert.equal(result.categories[0].spent, 1800)
 })
 
+test('future expenses use budget now, but cash spending and income stop at today', () => {
+  const month = {
+    month: '2025-01',
+    categories,
+    entries: [
+      { date: today, kind: 'expense', category: 'Home', amount: 1200 },
+      { date: today, kind: 'income', category: '', amount: 8000 },
+      { date: '2025-01-04', kind: 'expense', category: 'Home', amount: 300 },
+      { date: '2025-01-04', kind: 'income', category: '', amount: 2000 },
+    ],
+  }
+  const totals = summarize(month, today)
+  assert.deepEqual([totals.spent, totals.left], [1500, 108500])
+  assert.deepEqual([totals.cashSpent, totals.income], [1200, 8000])
+})
+
+test('February ends on the right day and a net refund restores more than the original budget', () => {
+  const purchase = { date: '2024-02-28', kind: 'expense', category: 'Home', amount: 500 }
+  const refund = { date: '2024-02-29', kind: 'refund', category: 'Home', amount: 700 }
+  const leap = summarize(
+    { month: '2024-02', categories, entries: [purchase, refund] },
+    '2024-02-29',
+  )
+  assert.deepEqual(leap.daily.slice(27), [500, -700])
+  assert.deepEqual([leap.spent, leap.cashSpent, leap.left], [-200, -200, 110200])
+
+  const regular = summarize({ month: '2025-02', categories, entries: [] }, '2025-02-28')
+  assert.equal(regular.daily.length, 28)
+})
+
 test('transaction sorting uses posted dates, keeps ties stable and leaves dashboard order intact', () => {
   const purchase = {
     ...rent,
