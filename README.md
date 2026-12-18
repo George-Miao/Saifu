@@ -1,7 +1,5 @@
 # Saifu
 
-**Know what’s left after bills.**
-
 A self-hosted budget for your browser and home screen.
 
 [Run locally](#run-locally) · [Configuration](.env.example) · [Container images](https://github.com/George-Miao/Saifu/pkgs/container/saifu) · [SimpleFIN Bridge](https://bridge.simplefin.org/)
