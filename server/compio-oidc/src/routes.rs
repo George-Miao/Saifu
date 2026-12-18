@@ -13,13 +13,13 @@ use axum::routing::{get, post};
 use openidconnect::{AuthorizationCode, CsrfToken};
 use serde::Deserialize;
 
+use crate::Config;
 use crate::browser::Tickets;
 use crate::provider::{Login, Provider};
-use crate::{Config, OAuth};
 
 const CALLBACK: &str = "/api/auth/callback";
 
-/// A discovered single-owner issuer with independent browser and OAuth credentials.
+/// Browser sign-in and sessions for a single owner.
 pub struct Auth {
     provider: Provider,
     logins: Tickets<(Login, Redirect)>,
@@ -46,11 +46,6 @@ impl Auth {
 
     pub fn origin(&self) -> &str {
         &self.provider.origin
-    }
-
-    /// Available only if the issuer advertises a supported introspection endpoint.
-    pub fn oauth(&self) -> Option<Arc<OAuth>> {
-        self.provider.oauth.clone()
     }
 
     /// Guard browser routes with process-local sessions and same-origin writes.

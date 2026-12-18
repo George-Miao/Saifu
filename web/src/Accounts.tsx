@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   ChartNoAxesCombined,
   Check,
-  Copy,
   CreditCard,
   History,
   Landmark,
@@ -25,9 +24,9 @@ import {
 import { api } from './api'
 import { Dropdown } from './Dropdown'
 import { IconButton } from './IconButton'
+import { Mcp } from './Mcp'
 import { Modal, useModal } from './Modal'
 import { useNumbers } from './Numbers'
-import type { Session } from './Session'
 import app from './App.module.css'
 import editor from './Editor.module.css'
 import s from './Accounts.module.css'
@@ -630,83 +629,7 @@ function ConnectionCard({
   )
 }
 
-function Mcp({ path, access }: Session['mcp']) {
-  const url = new URL(path, window.location.origin).href
-  const field = useRef<HTMLTextAreaElement>(null)
-  const [feedback, setFeedback] = useState<'copied' | 'manual'>()
-
-  useEffect(() => {
-    if (feedback !== 'copied') return
-    const timer = window.setTimeout(() => setFeedback(undefined), 2000)
-    return () => window.clearTimeout(timer)
-  }, [feedback])
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url)
-      setFeedback('copied')
-    } catch {
-      field.current?.focus()
-      field.current?.select()
-      setFeedback('manual')
-    }
-  }
-
-  return (
-    <section className={`${app.card} ${s.mcp}`} aria-labelledby="mcp-title">
-      <div className={s.endpoint}>
-        <h2 id="mcp-title">
-          MCP
-          <span className={app.count}>{access === 'disabled' ? 'Off' : 'Read & write'}</span>
-          <span role="status" className={s.feedback}>
-            {feedback === 'copied' && 'URL copied'}
-            {feedback === 'manual' && 'URL selected. Copy it manually.'}
-          </span>
-        </h2>
-        <div className={s.url}>
-          <textarea
-            ref={field}
-            aria-label="MCP URL"
-            rows={1}
-            readOnly
-            value={url}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <IconButton
-            icon={feedback === 'copied' ? Check : Copy}
-            label="Copy MCP URL"
-            title={feedback === 'copied' ? 'Copied' : 'Copy MCP URL'}
-            tone="accent"
-            onClick={copy}
-          />
-        </div>
-      </div>
-      <ol>
-        {access === 'disabled' && (
-          <li>
-            Set <code>SAIFU_MCP_PASSWORD</code> to a dedicated password of at least 15 characters
-            and restart Saifu.
-          </li>
-        )}
-        <li>
-          Add the URL to a trusted MCP client using <strong>Streamable HTTP</strong>.
-        </li>
-        {access === 'oauth' ? (
-          <li>
-            Choose <strong>OAuth</strong> and sign in as the Saifu owner.
-          </li>
-        ) : (
-          <li>
-            Choose <strong>Basic Auth</strong> with username <code>saifu</code> and your MCP
-            password.
-          </li>
-        )}
-      </ol>
-    </section>
-  )
-}
-
-export function Accounts({ refresh, mcp }: { refresh: () => void; mcp: Session['mcp'] }) {
+export function Accounts({ ready, refresh }: { ready: boolean; refresh: () => void }) {
   const { money } = useNumbers()
   const [banks, setBanks] = useState<Banks>()
   const [revision, setRevision] = useState(0)
@@ -910,7 +833,7 @@ export function Accounts({ refresh, mcp }: { refresh: () => void; mcp: Session['
           </ul>
         </section>
       </div>
-      <Mcp {...mcp} />
+      <Mcp ready={ready} />
       {!edit && saving && <div role="status">Updating accounts…</div>}
       {!edit && error && !banks.connections.some((connection) => connection.warning === error) && (
         <div className={s.warning} role="alert">

@@ -25,7 +25,6 @@ struct Session {
     version: &'static str,
     today: String,
     oidc: bool,
-    mcp: mcp::Info,
     theme: String,
     hide_numbers: bool,
 }
@@ -59,7 +58,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         bind,
         web,
         identity,
-        mcp_password,
         database,
         zone,
         options,
@@ -80,8 +78,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         None => None,
     };
     let oidc = auth.is_some();
-    let mcp = mcp::Access::new(auth.as_ref(), mcp_password);
-    let info = mcp.info();
     let api = budget::router(ledger.clone()).merge(bank_api).route(
         "/api/session",
         get(move || async move {
@@ -89,14 +85,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 version: env!("CARGO_PKG_VERSION"),
                 today: ledger.today(),
                 oidc,
-                mcp: info,
                 theme,
                 hide_numbers,
             })
         }),
     );
-    // MCP can only dispatch ledger routes, never sign-in, assets, or MCP itself.
-    let endpoint = mcp.router(api.clone());
+    let origin = auth.as_ref().map(|a| a.origin());
+    // Keep token management behind browser sign-in and outside the MCP tool router.
+    let endpoint = mcp::router(api.clone(), db.clone(), origin);
+    let api = api.merge(mcp::settings(db.clone()));
     let api = if let Some(auth) = auth {
         auth.protect(api).merge(endpoint)
     } else {

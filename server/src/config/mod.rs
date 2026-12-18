@@ -86,7 +86,6 @@ pub(crate) struct Config {
     pub bind: SocketAddr,
     pub web: Option<PathBuf>,
     pub identity: Option<compio_oidc::Config>,
-    pub mcp_password: Option<crate::mcp::Password>,
     pub database: Database,
     pub zone: TimeZone,
     pub banking: Option<Banking>,
@@ -262,11 +261,6 @@ impl Config {
             .parse()
             .map_err(|_| "Invalid SAIFU_BIND socket address")?;
         let identity = env.identity(bind)?;
-        let mcp_password = env
-            .take("SAIFU_MCP_PASSWORD")
-            .as_deref()
-            .map(crate::mcp::Password::new)
-            .transpose()?;
         let zone = match env.take("SAIFU_TIME_ZONE") {
             Some(name) => TimeZone::get(&name).map_err(|_| "Invalid SAIFU_TIME_ZONE")?,
             None => TimeZone::system(),
@@ -290,7 +284,6 @@ impl Config {
         Ok(Self {
             bind,
             identity,
-            mcp_password,
             zone,
             database,
             web,

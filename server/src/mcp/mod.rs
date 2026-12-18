@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 mod access;
 mod tools;
 
-pub(super) use access::{Access, Info, Password};
+pub(super) use access::{router, settings};
 
 #[cfg(test)]
 mod tests;

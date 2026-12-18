@@ -1,8 +1,9 @@
 use std::error::Error;
-use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreClientAuthMethod};
+use openidconnect::core::{
+    CoreAuthenticationFlow, CoreClient, CoreClientAuthMethod, CoreProviderMetadata,
+};
 use openidconnect::url::Url;
 use openidconnect::{
     AccessTokenHash, AuthType, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
@@ -11,7 +12,6 @@ use openidconnect::{
 };
 
 mod http;
-pub(super) mod oauth;
 
 /// One confidential client and the only subject allowed to sign in at this issuer.
 pub struct Config {
@@ -39,26 +39,12 @@ pub(super) struct Provider {
     subject: String,
     pub issuer: IssuerUrl,
     pub origin: String,
-    pub oauth: Option<Arc<oauth::OAuth>>,
 }
 
 pub(super) struct Login {
     pub state: CsrfToken,
     nonce: Nonce,
     verifier: PkceCodeVerifier,
-}
-
-fn auth_type(methods: Option<&Vec<CoreClientAuthMethod>>) -> Option<AuthType> {
-    match methods {
-        None => Some(AuthType::BasicAuth),
-        Some(methods) if methods.contains(&CoreClientAuthMethod::ClientSecretBasic) => {
-            Some(AuthType::BasicAuth)
-        }
-        Some(methods) if methods.contains(&CoreClientAuthMethod::ClientSecretPost) => {
-            Some(AuthType::RequestBody)
-        }
-        Some(_) => None,
-    }
 }
 
 impl Provider {
@@ -81,7 +67,7 @@ impl Provider {
         }
         let loopback_http = issuer.url().scheme() == "http";
         let transport = http::Transport::new(loopback_http)?;
-        let metadata = oauth::Metadata::discover_async(issuer.clone(), &transport.client()?)
+        let metadata = CoreProviderMetadata::discover_async(issuer.clone(), &transport.client()?)
             .await
             .map_err(|_| "OIDC discovery or signing key retrieval failed")?;
         let token = metadata
@@ -92,18 +78,16 @@ impl Provider {
         {
             return Err("Invalid OIDC authorization or token endpoint".into());
         }
-        let auth = auth_type(metadata.token_endpoint_auth_methods_supported())
-            .ok_or("OIDC provider does not accept client secrets")?;
-        let oauth = metadata
-            .additional_metadata()
-            .verifier(
-                &config.client_id,
-                &config.client_secret,
-                &config.subject,
-                &issuer,
-                &transport,
-            )
-            .map(Arc::new);
+        let auth = match metadata.token_endpoint_auth_methods_supported() {
+            None => AuthType::BasicAuth,
+            Some(methods) if methods.contains(&CoreClientAuthMethod::ClientSecretBasic) => {
+                AuthType::BasicAuth
+            }
+            Some(methods) if methods.contains(&CoreClientAuthMethod::ClientSecretPost) => {
+                AuthType::RequestBody
+            }
+            Some(_) => return Err("OIDC provider does not accept client secrets".into()),
+        };
         let token = token.clone();
         let client = CoreClient::from_provider_metadata(
             metadata,
@@ -119,7 +103,6 @@ impl Provider {
             subject: config.subject,
             issuer,
             origin,
-            oauth,
         })
     }
 

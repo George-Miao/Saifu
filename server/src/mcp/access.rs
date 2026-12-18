@@ -6,118 +6,129 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use base64::{Engine, engine::general_purpose::STANDARD};
-use compio_oidc::{Auth, Denial, OAuth};
-use serde::Serialize;
-use serde_json::json;
-use sha2::{Digest, Sha256};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 
 use super::{PATH, VERSIONS, rpc};
+use crate::config::fingerprint;
+use crate::store::{
+    Store,
+    Value::{Integer, Null, Text},
+    sql,
+};
 
-const SCOPE: &str = "saifu:mcp";
-const METADATA: &str = "/.well-known/oauth-protected-resource/api/mcp";
+const PREFIX: &str = "saifu_mcp_";
 
-#[derive(Clone, Copy, Serialize)]
-pub(crate) struct Info {
-    path: &'static str,
-    access: &'static str,
+pub(crate) fn settings(db: Store) -> Router {
+    Router::new()
+        .route("/api/settings/mcp", get(status).post(change))
+        .with_state(db)
 }
 
-pub(crate) struct Password([u8; 32]);
+struct Token {
+    revision: i64,
+    fingerprint: Option<String>,
+}
 
-impl Password {
-    pub(crate) fn new(password: &str) -> Result<Self, &'static str> {
-        if password.trim().chars().count() < 15 || password.chars().any(char::is_control) {
-            return Err(
-                "SAIFU_MCP_PASSWORD requires at least 15 characters without control characters",
-            );
+impl Token {
+    async fn load(db: &Store) -> Result<Self, StatusCode> {
+        let mut row = db
+            .query(sql!("mcp/current", []))
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .pop()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        Ok(Self {
+            revision: row.number(),
+            fingerprint: row.optional(),
+        })
+    }
+
+    fn accepts(&self, token: &str) -> bool {
+        self.fingerprint.as_ref().is_some_and(|expected| {
+            bool::from(
+                expected
+                    .as_bytes()
+                    .ct_eq(fingerprint(token.as_bytes()).as_bytes()),
+            )
+        })
+    }
+}
+
+async fn status(State(db): State<Store>) -> Result<Json<Value>, StatusCode> {
+    let token = Token::load(&db).await?;
+    Ok(Json(json!({
+        "path": PATH,
+        "revision": token.revision,
+        "enabled": token.fingerprint.is_some(),
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Action {
+    Issue,
+    Revoke,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    revision: i64,
+    action: Action,
+}
+
+#[derive(Serialize)]
+struct Updated {
+    revision: i64,
+    token: Option<String>,
+}
+
+async fn change(
+    State(db): State<Store>,
+    Json(change): Json<Change>,
+) -> Result<Json<Updated>, StatusCode> {
+    let (token, digest) = match change.action {
+        Action::Issue => {
+            let mut bytes = [0; 32];
+            getrandom::fill(&mut bytes).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let mut token = String::with_capacity(PREFIX.len() + 43);
+            token.push_str(PREFIX);
+            URL_SAFE_NO_PAD.encode_string(bytes, &mut token);
+            let digest = fingerprint(token.as_bytes());
+            (Some(token), Text(digest))
         }
-        // Compare fixed-size fingerprints of the complete Basic credentials in memory only.
-        let credentials = STANDARD.encode(format!("saifu:{password}"));
-        Ok(Self(Sha256::digest(credentials).into()))
-    }
-
-    fn accepts(&self, value: &str) -> bool {
-        let digest = Sha256::digest(value.as_bytes());
-        bool::from(self.0[..].ct_eq(&digest[..]))
-    }
+        Action::Revoke => (None, Null),
+    };
+    // A stale browser tab must not invalidate a token issued in another tab.
+    let mut row = db
+        .query(sql!("mcp/replace", [digest, Integer(change.revision)]))
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .pop()
+        .ok_or(StatusCode::CONFLICT)?;
+    Ok(Json(Updated {
+        revision: row.number(),
+        token,
+    }))
 }
-
-// A password explicitly selects Basic instead of OAuth. No anonymous fallback,
-// including on loopback, and no browser sessions on the MCP transport.
-pub(crate) struct Access(Option<Gate>);
 
 struct Gate {
+    db: Store,
     origin: Option<String>,
-    method: Method,
 }
 
-enum Method {
-    Password(Password),
-    OAuth {
-        verifier: Arc<OAuth>,
-        audience: String,
-        challenge: String,
-    },
-}
-
-impl Access {
-    pub(crate) fn new(auth: Option<&Auth>, password: Option<Password>) -> Self {
-        let method = if let Some(password) = password {
-            Method::Password(password)
-        } else if let Some(auth) = auth
-            && let Some(verifier) = auth.oauth()
-        {
-            let origin = auth.origin();
-            Method::OAuth {
-                verifier,
-                audience: format!("{origin}{PATH}"),
-                challenge: format!(
-                    r#"Bearer resource_metadata="{origin}{METADATA}", scope="{SCOPE}""#
-                ),
-            }
-        } else {
-            return Self(None);
-        };
-        Self(Some(Gate {
-            origin: auth.map(|a| a.origin().to_owned()),
-            method,
-        }))
-    }
-
-    pub(crate) fn info(&self) -> Info {
-        let access = match self.0.as_ref().map(|gate| &gate.method) {
-            None => "disabled",
-            Some(Method::Password(_)) => "password",
-            Some(Method::OAuth { .. }) => "oauth",
-        };
-        Info { path: PATH, access }
-    }
-
-    pub(crate) fn router(self, api: Router) -> Router {
-        let Some(gate) = self.0.map(Arc::new) else {
-            return Router::new();
-        };
-        let endpoint = Router::new()
-            .route(PATH, post(rpc))
-            .with_state(api)
-            .route_layer(middleware::from_fn_with_state(gate.clone(), authorize));
-        let Method::OAuth {
-            verifier, audience, ..
-        } = &gate.method
-        else {
-            return endpoint;
-        };
-        // RFC 9728 discovery is public, unlike the tool endpoint itself.
-        let metadata = json!({
-            "resource": audience,
-            "authorization_servers": [verifier.issuer()],
-            "scopes_supported": [SCOPE],
-            "bearer_methods_supported": ["header"]
-        });
-        endpoint.route(METADATA, get(Json(metadata)))
-    }
+pub(crate) fn router(api: Router, db: Store, origin: Option<&str>) -> Router {
+    let gate = Arc::new(Gate {
+        db,
+        origin: origin.map(str::to_owned),
+    });
+    Router::new()
+        .route(PATH, post(rpc))
+        .with_state(api)
+        .route_layer(middleware::from_fn_with_state(gate, authorize))
 }
 
 impl Gate {
@@ -139,14 +150,11 @@ impl Gate {
     }
 }
 
-fn credential<'a>(headers: &'a HeaderMap, scheme: &str) -> Option<&'a str> {
+fn bearer(headers: &HeaderMap) -> Option<&str> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let (kind, value) = values.next()?.to_str().ok()?.split_once(' ')?;
-    (values.next().is_none()
-        && kind.eq_ignore_ascii_case(scheme)
-        && !value.is_empty()
-        && !value.contains([' ', '\t', ',']))
-    .then_some(value)
+    (values.next().is_none() && kind.eq_ignore_ascii_case("Bearer") && value.starts_with(PREFIX))
+        .then_some(value)
 }
 
 async fn authorize(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> Response {
@@ -154,47 +162,21 @@ async fn authorize(State(gate): State<Arc<Gate>>, request: Request, next: Next) 
     if !gate.accepts_origin(headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match &gate.method {
-        Method::Password(password) => {
-            if !credential(headers, "Basic").is_some_and(|value| password.accepts(value)) {
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    [(
-                        header::WWW_AUTHENTICATE,
-                        r#"Basic realm="Saifu", charset="UTF-8""#,
-                    )],
-                )
-                    .into_response();
-            }
-        }
-        Method::OAuth {
-            verifier,
-            audience,
-            challenge,
-        } => {
-            let Some(token) = credential(headers, "Bearer") else {
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    [(header::WWW_AUTHENTICATE, challenge.as_str())],
-                )
-                    .into_response();
-            };
-            if let Err(reason) = verifier.authorize(token, audience, SCOPE).await {
-                let (status, error) = match reason {
-                    Denial::InvalidToken => (StatusCode::UNAUTHORIZED, "invalid_token"),
-                    Denial::InsufficientScope => (StatusCode::FORBIDDEN, "insufficient_scope"),
-                    Denial::Unavailable => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-                };
-                return (
-                    status,
-                    [(
-                        header::WWW_AUTHENTICATE,
-                        format!(r#"{challenge}, error="{error}""#),
-                    )],
-                )
-                    .into_response();
-            }
-        }
+    let denied = || {
+        (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, r#"Bearer realm="Saifu""#)],
+        )
+            .into_response()
+    };
+    let Some(value) = bearer(headers) else {
+        return denied();
+    };
+    // Read on every request so rotations apply across all processes immediately.
+    match Token::load(&gate.db).await {
+        Ok(token) if token.accepts(value) => {}
+        Ok(_) => return denied(),
+        Err(status) => return status.into_response(),
     }
     if let Some(version) = headers.get("mcp-protocol-version")
         && !VERSIONS.iter().any(|v| version == *v)

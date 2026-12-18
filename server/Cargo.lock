@@ -2729,6 +2729,7 @@ dependencies = [
  "cyper-axum",
  "emojis",
  "flume",
+ "getrandom 0.4.4",
  "jiff 0.2.46",
  "serde",
  "serde_json",

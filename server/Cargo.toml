@@ -18,6 +18,7 @@ compio-oidc = { path = "compio-oidc" }
 compio-ledger-pg = { path = "compio-ledger-pg" }
 compio-simplefin = { path = "compio-simplefin" }
 flume = "0.12"
+getrandom = "0.4"
 cyper-axum = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -33,5 +34,4 @@ emojis = { version = "0.9.1", features = ["serde"] }
 sha2 = "0.10"
 
 [dev-dependencies]
-axum = { version = "0.8", default-features = false, features = ["form"] }
 tempfile = "3"

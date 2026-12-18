@@ -770,7 +770,7 @@ function App({ session }: { session: Session }) {
           </div>
         )}
         {tab === 'Accounts' ? (
-          <Accounts refresh={refresh} mcp={session.mcp} />
+          <Accounts ready={!!session} refresh={refresh} />
         ) : failed ? (
           <div className={s.card} role="alert">
             Cannot reach your ledger. <button onClick={refresh}>Try again</button>

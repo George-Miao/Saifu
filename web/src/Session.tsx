@@ -10,7 +10,6 @@ export type Session = {
   version: string
   today: string
   oidc: boolean
-  mcp: { path: string; access: 'password' | 'oauth' | 'disabled' }
   theme: 'system' | 'light' | 'dark'
   hideNumbers: boolean
 }
