@@ -1,0 +1,152 @@
+import { AxeBuilder } from '@axe-core/playwright'
+import type { APIRequestContext, Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+
+async function audit(page: Page) {
+  await page.evaluate(() => document.fonts.ready)
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(
+    violations.flatMap(({ id, nodes }) =>
+      nodes.map(({ target, failureSummary }) => ({ id, target, failureSummary })),
+    ),
+  ).toEqual([])
+}
+
+async function addPurchase(request: APIRequestContext) {
+  const session = await request.get('/api/session')
+  await expect(session).toBeOK()
+  const { today } = await session.json()
+  await expect(
+    await request.post('/api/categories', {
+      data: { name: 'Transit', limit: 9000 },
+    }),
+  ).toBeOK()
+  await expect(
+    await request.post('/api/entries', {
+      data: { name: 'Bus pass', amount: 550, category: 'Transit', date: today, kind: 'expense' },
+    }),
+  ).toBeOK()
+}
+
+for (const [path, title] of [
+  ['/', 'Dashboard'],
+  ['/transactions', 'Transactions'],
+  ['/categories', 'Categories'],
+  ['/recurrings', 'Recurrings'],
+  ['/accounts', 'Accounts'],
+]) {
+  test(`${title} has a navigable landmark, a unique heading and accessible controls`, async ({
+    page,
+  }) => {
+    await addPurchase(page.request)
+    await page.goto(path)
+    await expect(page).toHaveTitle(`Saifu | ${title}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    const nav = page.getByRole('navigation', { name: 'Main' })
+    await expect(nav.getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+    await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
+    if (path === '/categories') await expect(page.getByText('Key metrics')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await audit(page)
+  })
+}
+
+test('keyboard users can correct a described amount error and dismiss back to the opener', async ({
+  page,
+}) => {
+  await page.goto('/transactions')
+  const open = page.getByRole('button', { name: 'Add income transaction' })
+  await expect(open).toBeEnabled()
+  await open.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Add income transaction' })
+  const name = dialog.getByLabel('Transaction name')
+  await expect(name).toBeFocused()
+  await name.fill('Salary')
+  await page.keyboard.press('Tab')
+  const amount = dialog.getByLabel('Amount ($)')
+  await expect(amount).toBeFocused()
+  await amount.fill('12.345')
+  await amount.press('Enter')
+  await expect(amount).toBeFocused()
+  await expect(amount).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByRole('alert')).toContainText('at most two decimal places')
+  await expect(amount).toHaveAccessibleDescription(/at most two decimal places/)
+  await audit(page)
+  await amount.fill('12.34')
+  await expect(amount).toHaveAttribute('aria-invalid', 'false')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toBeFocused()
+})
+
+test.describe('phone in dark mode', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    colorScheme: 'dark',
+  })
+
+  test('category transactions open in a named drawer and do not overflow the screen', async ({
+    page,
+  }) => {
+    await addPurchase(page.request)
+    await page.goto('/categories')
+    const category = page.getByRole('button', { name: 'Transit', exact: true })
+    const purchase = page.getByRole('button', { name: 'Transaction details: Bus pass' })
+    await expect(category).toHaveAttribute('aria-haspopup', 'dialog')
+    await expect(purchase).toHaveCount(0)
+    await audit(page)
+    await category.tap()
+    const drawer = page.getByRole('dialog', { name: /Transit/ })
+    await expect(
+      drawer.getByRole('slider', { name: 'Monthly chart budget for Transit' }),
+    ).toBeAttached()
+    await expect(purchase).toBeVisible()
+    await expect(drawer).toBeInViewport()
+    expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await audit(page)
+    await drawer.getByRole('button', { name: 'Close' }).tap()
+    await expect(drawer).toHaveCount(0)
+    await expect(purchase).toHaveCount(0)
+    await expect(category).toBeVisible()
+  })
+})
+
+test('offline navigation gives an accessible recovery page, never a cached ledger', async ({
+  page,
+  context,
+}) => {
+  await addPurchase(page.request)
+  await page.goto('/transactions')
+  const purchase = page.getByRole('button', { name: 'Transaction details: Bus pass' })
+  await expect(purchase).toBeVisible()
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/connect to Saifu/)
+  await expect(page.getByRole('link', { name: 'Try again' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('Bus pass')
+  await audit(page)
+  await context.setOffline(false)
+  await expect(purchase).toBeVisible()
+})
+
+test.describe('server-rendered fallback', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('the HTML shell identifies its language and explains when JavaScript is required', async ({
+    page,
+  }) => {
+    await page.goto('/transactions/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page).toHaveTitle(/Saifu/)
+    const heading = page.getByRole('main').getByRole('heading', { level: 1 })
+    await expect(heading).toBeVisible()
+    await expect(heading).toHaveText('Enable JavaScript to use Saifu.')
+  })
+})
