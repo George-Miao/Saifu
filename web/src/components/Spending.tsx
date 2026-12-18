@@ -2,6 +2,7 @@ import { ArrowUpRight, Eye, EyeOff, Plus, Wallet } from 'lucide-react'
 import { Link } from 'wouter'
 import { IconButton } from '@/components/IconButton'
 import { rangeLabels, type Ledger } from '@/utils/ledger'
+import { paths } from '@/utils/routes'
 import { Skeleton } from '@/components/Skeleton'
 import { useNumbers } from '@/components/Numbers'
 import s from '@/styles/app.module.css'
@@ -107,17 +108,9 @@ function Chart({ ledger }: { ledger: Ledger }) {
   )
 }
 
-export function Spending({
-  ledger,
-  categoriesHref,
-  start,
-}: {
-  ledger?: Ledger
-  categoriesHref?: string
-  start: () => void
-}) {
+export function Spending({ ledger, start }: { ledger?: Ledger; start: () => void }) {
   const { hidden, toggle, money } = useNumbers()
-  const privacy = categoriesHref && (
+  const privacy = (
     <IconButton
       icon={hidden ? EyeOff : Eye}
       label={hidden ? 'Show amounts' : 'Hide amounts'}
@@ -151,16 +144,14 @@ export function Spending({
         <div className={s.kicker}>
           <Wallet size={19} /> {heading}
         </div>
-        {categoriesHref && (
-          <Link
-            className={s.arrow}
-            aria-label="Open Categories"
-            title="Open Categories"
-            href={categoriesHref}
-          >
-            <ArrowUpRight size={19} />
-          </Link>
-        )}
+        <Link
+          className={s.arrow}
+          aria-label="Open Categories"
+          title="Open Categories"
+          href={paths.Categories}
+        >
+          <ArrowUpRight size={19} />
+        </Link>
       </div>
       <div className={s.balance}>
         <strong>

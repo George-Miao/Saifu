@@ -53,6 +53,7 @@ async function feedback(dialog: Controls, outcome: Outcome | 'conflict') {
 }
 
 export const PriorityOrder: StoryObj = { ...list() }
+export const FromCategories: StoryObj = { ...view(paths.Categories), play: PriorityOrder.play }
 export const NoRules: StoryObj = { ...list(undefined, { rules: 'empty' }) }
 export const Loading: StoryObj = { ...list(undefined, { faults: { [`GET ${root}`]: 'loading' } }) }
 export const Unavailable: StoryObj = { ...list(undefined, { faults: { [`GET ${root}`]: 503 } }) }

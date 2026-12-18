@@ -11,7 +11,7 @@ import { Modal, useModal } from '@/components/Modal'
 import { AmountInput } from '@/components/Numbers'
 import s from '@/styles/forms.module.css'
 
-export type CategoryDraft = 'budget' | { name: string; existing?: boolean }
+export type CategoryDraft = { name: string; existing?: boolean }
 
 type Props = {
   month: Month
@@ -105,7 +105,7 @@ function ConfirmDelete({
 
 export function CategoryDialog({
   month,
-  draft = 'budget',
+  draft,
   pick,
   unavailable,
   close,
@@ -114,9 +114,9 @@ export function CategoryDialog({
 }: Props) {
   const modal = useModal(close)
   const [confirming, setConfirming] = useState(false)
-  const choose = draft === 'budget'
-  const [previous, setPrevious] = useState(!choose && draft.existing ? draft.name : '')
-  const [name, setName] = useState(choose ? '' : draft.name)
+  const choose = !draft
+  const [previous, setPrevious] = useState(draft?.existing ? draft.name : '')
+  const [name, setName] = useState(draft?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ field?: string; message: string } | null>(null)
   const errorId = useId()

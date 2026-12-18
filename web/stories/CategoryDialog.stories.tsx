@@ -21,10 +21,13 @@ function open(
 ): Play {
   return async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
+    await canvas.findByRole('main', { busy: false })
     const trigger =
       title === 'Edit category'
         ? await body.findByRole('button', { name: /^Edit category:/ })
-        : await canvas.findByTitle(title)
+        : title === 'Set budget'
+          ? await canvas.findByText(title)
+          : await canvas.findByTitle(title)
     await waitFor(() => expect(trigger).toBeEnabled())
     await userEvent.click(trigger)
     const dialog = await body.findByRole('dialog', { name: title })
@@ -41,23 +44,28 @@ export const FromSearch: StoryObj = {
     await open('New category')(context)
   },
 }
-export const FirstBudget: StoryObj = { ...view(page, { month: 'empty' }), play: open('Set budget') }
+export const FirstBudget: StoryObj = {
+  ...view(paths.Dashboard, { month: 'empty' }),
+  play: open('Set budget'),
+}
 export const FirstBudgetSaved: StoryObj = {
+  ...FirstBudget,
   globals: { privacy: 'visible' },
-  ...view(page, { month: 'empty' }),
   play: open('Set budget', async (dialog, user) => {
     await user.type(dialog.getByRole('textbox', { name: 'Category name' }), 'Groceries')
     await user.type(dialog.getByRole('textbox', { name: budget }), '475.50')
     const button = dialog.getByRole('button', { name: 'Add category' })
     await user.click(button)
-    await within(button.ownerDocument.body).findByRole('slider', { name: 'Groceries budget' })
+    await within(button.ownerDocument.body).findByRole('img', {
+      name: /Groceries: .*\$475\.50 budgeted/,
+    })
   }),
 }
-export const SetBudget: StoryObj = { ...view(page), play: open('Set budget') }
+export const SetBudget: StoryObj = { ...view(paths.Dashboard), play: open('Set budget') }
 
 function choose(name?: string): StoryObj {
   return {
-    ...view(page),
+    ...SetBudget,
     play: open('Set budget', async (dialog, user) => {
       const picker = dialog.getByRole('combobox')
       await user.click(picker)

@@ -13,7 +13,6 @@ import {
   Search,
   TrendingDown,
   TrendingUp,
-  Wallet,
 } from 'lucide-react'
 import { api, saveCategory } from '@/utils/api'
 import { categoryHref, groupHref, paths } from '@/utils/routes'
@@ -29,7 +28,6 @@ import { BudgetRows } from '@/components/category/BudgetRows'
 import { CategoryDetails, PendingDetails } from '@/components/category/Details'
 import { CategoryDialog, type CategoryDraft } from '@/components/category/Dialog'
 import { ChoiceMenu } from '@/components/ChoiceMenu'
-import { Spending } from '@/components/Spending'
 import { GroupDialog } from '@/components/category/GroupDialog'
 import { IconButton } from '@/components/IconButton'
 import { Modal, useModal } from '@/components/Modal'
@@ -97,6 +95,7 @@ const sortChoices = {
 }
 
 type Props = {
+  rulesButton: ReactNode
   ledger?: Ledger
   period?: string
   order: CategoryOrder
@@ -107,6 +106,7 @@ type Props = {
 }
 
 export function Categories({
+  rulesButton,
   ledger,
   period,
   order,
@@ -134,8 +134,7 @@ export function Categories({
   const replacement =
     rename && catalog && category === rename.previous && Object.hasOwn(catalog, rename.name)
   // Tapping the pencil blurs the inline editor before opening the dialog.
-  const editAfterRename =
-    draft && draft !== 'budget' && draft.existing && draft.name === rename?.previous
+  const editAfterRename = draft?.existing && draft.name === rename?.previous
   const selectedId =
     category !== null
       ? `category:${replacement ? rename.name : category}`
@@ -230,10 +229,6 @@ export function Categories({
     if (item.group) setGroup(item.group)
     else setDraft({ name: item.key, existing: true })
   }
-  function setBudget() {
-    if (selected?.key && !selected.group) edit(selected)
-    else setDraft('budget')
-  }
 
   async function renameCategory(item: SpendingRow, name: string, returnFocus: boolean) {
     const previous = item.name
@@ -321,7 +316,7 @@ export function Categories({
   return (
     <>
       <div className={app.actions}>
-        <IconButton icon={Wallet} label="Set budget" disabled={!ledger} onClick={setBudget} />
+        {rulesButton}
         <IconButton
           icon={FolderPlus}
           label="New group"
@@ -399,11 +394,14 @@ export function Categories({
           </section>
         </div>
         {!compact ? (
-          <aside ref={detail} className={s.details} tabIndex={-1} aria-label="Category details">
-            {!selected && (ledger || !selectedId) && <Spending ledger={ledger} start={setBudget} />}
-            <div className={app.card} key={selectedId ?? 'all'}>
-              {details()}
-            </div>
+          <aside
+            key={selectedId ?? 'all'}
+            ref={detail}
+            className={`${app.card} ${s.details}`}
+            tabIndex={-1}
+            aria-label="Category details"
+          >
+            {details()}
           </aside>
         ) : (
           (selected || (!ledger && selectedId)) && (

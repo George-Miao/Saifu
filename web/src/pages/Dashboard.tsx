@@ -110,11 +110,7 @@ export function Dashboard({
       <CashFlow totals={totals} />
       <div className={s.grid}>
         <div className={s.stack}>
-          <Spending
-            ledger={ledger}
-            categoriesHref={paths.Categories}
-            start={() => edit('budget')}
-          />
+          <Spending ledger={ledger} start={() => edit('budget')} />
           {budget}
         </div>
         <div className={s.stack}>

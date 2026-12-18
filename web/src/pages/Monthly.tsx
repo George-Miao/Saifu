@@ -228,11 +228,21 @@ export function Monthly({
       {error && <p role="alert">Could not save this change. Refresh and try again.</p>}
     </>
   )
+  const rulesButton = (tab === 'Categories' || tab === 'Transactions') && (
+    <IconButton
+      label="Rules"
+      icon={SlidersHorizontal}
+      aria-haspopup="dialog"
+      disabled={!ledger}
+      onClick={() => setRules('list')}
+    />
+  )
   if (tab === 'Categories') {
     return (
       <>
         {dialogs}
         <Categories
+          rulesButton={rulesButton}
           ledger={ledger}
           period={period}
           order={categoryOrder}
@@ -266,14 +276,7 @@ export function Monthly({
             onClick={() => setSchedule('list')}
           />
         )}
-        {tab === 'Transactions' && (
-          <IconButton
-            label="Rules"
-            icon={SlidersHorizontal}
-            disabled={!ledger}
-            onClick={() => setRules('list')}
-          />
-        )}
+        {rulesButton}
         {modes.map((mode) => (
           <IconButton
             key={mode}

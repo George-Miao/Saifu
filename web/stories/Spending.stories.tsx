@@ -10,7 +10,7 @@ import { paths } from '@/utils/routes'
 import app from '@/styles/app.module.css'
 import { getLedger, ledger, month, type MonthScenario } from './fixtures/ledger'
 
-function Hero({ ledger, sidebar }: { ledger?: Ledger; sidebar: boolean }) {
+function Hero({ ledger }: { ledger?: Ledger }) {
   const [path] = useLocation()
   const { hidden } = useNumbers()
   const [mode, setMode] = useState<'hero' | 'editor' | 'app'>('hero')
@@ -18,11 +18,7 @@ function Hero({ ledger, sidebar }: { ledger?: Ledger; sidebar: boolean }) {
   return (
     <div className={app.app} data-hide-numbers={hidden}>
       <div style={{ width: '100%', maxWidth: 680, margin: 'var(--gap) auto' }}>
-        <Spending
-          ledger={ledger}
-          categoriesHref={sidebar ? undefined : paths.Categories}
-          start={() => setMode('editor')}
-        />
+        <Spending ledger={ledger} start={() => setMode('editor')} />
         {mode === 'editor' && ledger && (
           <CategoryDialog
             month={ledger.month}
@@ -39,14 +35,13 @@ function Hero({ ledger, sidebar }: { ledger?: Ledger; sidebar: boolean }) {
 const meta = {
   title: 'Components/Spending',
   component: Hero,
-  args: { sidebar: false },
 } satisfies Meta<typeof Hero>
 export default meta
 
 type Story = StoryObj<typeof meta>
 
-function scenario(month: MonthScenario, sidebar = false): Story {
-  return { args: { ledger: getLedger(month), sidebar }, parameters: { saifu: { month } } }
+function scenario(month: MonthScenario): Story {
+  return { args: { ledger: getLedger(month) }, parameters: { saifu: { month } } }
 }
 
 function asOf(today: string): Story {
@@ -69,9 +64,6 @@ export const FutureBillsOnly: Story = { args: { ledger: getLedger('full', '2026-
 export const FirstDay: Story = { ...asOf('2026-05-01') }
 export const FirstWeek: Story = { ...asOf('2026-05-06') }
 export const LastDay: Story = { ...asOf('2026-05-31') }
-export const CategoriesSidebar: Story = { args: { sidebar: true, ledger } }
-export const SidebarWelcome: Story = { ...scenario('empty', true) }
-export const SidebarLoading: Story = { args: { sidebar: true } }
 export const Hidden: Story = { ...FreeToSpend, globals: { privacy: 'hidden' } }
 export const Phone: Story = {
   ...FreeToSpend,

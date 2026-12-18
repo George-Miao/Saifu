@@ -128,6 +128,11 @@ test('a draft lists the winning transactions and save reclassifies the whole his
     expect(entries.filter((item) => item.category === 'Bakery')).toHaveLength(32)
   }
 
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('link', { name: 'Categories' }).click()
+  await expect(page).toHaveURL(/\/categories$/)
+  await page.getByRole('button', { name: 'Rules', exact: true }).click()
   await dialog.getByRole('button', { name: /Edit rule for Étoile,/ }).click()
   await expect(matches.getByRole('listitem')).toHaveCount(64)
   await dialog.getByLabel('Transaction type').click()
