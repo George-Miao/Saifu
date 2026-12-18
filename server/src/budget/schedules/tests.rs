@@ -10,7 +10,7 @@ use time::Duration;
 use tower::ServiceExt;
 
 use super::cadence::{Cadence, date};
-use super::{Occurrence, Window, occurrences, queries};
+use super::{Matching, Occurrence, Window, merchant, occurrences, queries};
 use crate::Ledger;
 use crate::store::{Store, Value::Text, sql};
 
@@ -43,6 +43,54 @@ fn short_months_do_not_move_the_anchor() {
         Cadence::infer(date("2024-01-31"), date("2024-02-29")),
         Some(("monthly", date("2024-03-31")))
     );
+}
+
+#[test]
+fn quarterly_projection_omits_dues_just_outside_the_window() {
+    let dates = Cadence::parse("quarterly").unwrap().dates(
+        date("2023-11-30"),
+        date("2024-03-01"),
+        date("2024-08-29"),
+    );
+    assert_eq!(dates.collect::<Vec<_>>(), [date("2024-05-30")]);
+}
+
+#[test]
+fn suggestions_recover_the_anchor_only_when_february_was_clamped() {
+    assert_eq!(
+        Cadence::infer(date("2024-02-29"), date("2024-03-31")),
+        Some(("monthly", date("2024-04-30")))
+    );
+    assert_eq!(
+        Cadence::infer(date("2023-02-28"), date("2023-05-31")),
+        Some(("quarterly", date("2023-08-31")))
+    );
+    assert_eq!(Cadence::infer(date("2024-02-28"), date("2024-03-31")), None);
+}
+
+#[test]
+fn punctuation_only_bill_names_do_not_match_unrelated_charges() {
+    for mode in ["exact", "partial"] {
+        let matching: Matching = serde_json::from_value(json!({"name":mode})).unwrap();
+        let rule = matching.rule("***", 2500, None).unwrap();
+        assert!(!rule.accepts(2500, &merchant("---")));
+        assert!(!rule.accepts(2500, &merchant("Coffee")));
+    }
+}
+
+#[test]
+fn any_amount_still_requires_a_positive_charge_and_the_specified_merchant() {
+    let matching: Matching = serde_json::from_value(json!({
+        "amount":"any","name":"exact","pattern":"CAFÉ-42"
+    }))
+    .unwrap();
+    let rule = matching.rule("Lunch", 2500, None).unwrap();
+    let cafe = merchant("Café / 42");
+    assert!(rule.accepts(1, &cafe));
+    assert!(!rule.accepts(0, &cafe));
+    assert!(!rule.accepts(-2500, &cafe));
+    assert!(!rule.accepts(2500, &merchant("Lunch")));
+    assert!(!rule.accepts(2500, &merchant("Café42")));
 }
 
 async fn write(app: &Router, builder: Builder, value: Value) -> StatusCode {
