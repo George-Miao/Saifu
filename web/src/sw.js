@@ -1,18 +1,18 @@
 import logo from './logo.svg?inline'
+import { pages } from './routes'
+
+// Control the first visit too, without forcing an update over an open session.
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.mode !== 'navigate' || request.method !== 'GET') return
 
   const url = new URL(request.url)
-  if (
-    url.origin !== self.location.origin ||
-    url.pathname === '/api' ||
-    url.pathname.startsWith('/api/')
-  )
-    return
+  if (url.origin !== self.location.origin || !pages.has(url.pathname)) return
 
-  event.respondWith(fetch(request, { cache: 'no-store' }).catch(offlinePage))
+  // The worker carries its own offline UI. Never store ledger or sign-in responses.
+  event.respondWith(fetch(request).catch(offlinePage))
 })
 
 function offlinePage() {
@@ -23,6 +23,8 @@ function offlinePage() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f5f6fb">
   <script>
     try {
       const mode = localStorage.getItem('saifu.theme')
@@ -48,13 +50,16 @@ function offlinePage() {
   <main>
     <img src="${logo}" width="120" height="40" alt="Saifu">
     <h1>Can’t connect to Saifu</h1>
-    <p>You need an internet connection to view or update your budget.</p>
+    <p>Reconnect to your server to view or update your budget.</p>
     <a href="">Try again</a>
   </main>
+  <script>
+    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor
+    window.addEventListener('online', () => location.reload(), { once: true })
+  </script>
 </body>
 </html>`,
     {
-      status: 503,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     },
   )

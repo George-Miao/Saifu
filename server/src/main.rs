@@ -91,6 +91,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }),
     );
     let origin = auth.as_ref().map(|a| a.origin());
+    let site = match origin {
+        Some(origin) => assets::router(web, origin)?,
+        None => assets::router(web, &format!("http://{bind}"))?,
+    };
     // Keep token management behind browser sign-in and outside the MCP tool router.
     let endpoint = mcp::router(api.clone(), db.clone(), origin);
     let api = api.merge(mcp::settings(db.clone()));
@@ -109,7 +113,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             response
         },
     ));
-    let app: Router = api.merge(assets::router(web)?);
+    let app: Router = api.merge(site);
     let listener = TcpListener::bind(bind).await?;
     initial.apply(&db).await?;
     if let Some(worker) = worker {

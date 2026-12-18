@@ -7,7 +7,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::routing::get;
 
 // The build is immutable for a process lifetime. Never resolve a request as a file path.
-pub(super) fn router(web: Option<PathBuf>) -> io::Result<Router> {
+pub(super) fn router(web: Option<PathBuf>, origin: &str) -> io::Result<Router> {
     let root = match web {
         Some(path) => path,
         None if !Path::new("web/dist/index.html").exists() => return Ok(Router::new()),
@@ -32,15 +32,24 @@ pub(super) fn router(web: Option<PathBuf>) -> io::Result<Router> {
                 Some("js") => "text/javascript",
                 Some("woff2") => "font/woff2",
                 Some("webmanifest") => "application/manifest+json",
+                Some("ico") => "image/x-icon",
                 Some("png") => "image/png",
                 Some("svg") => "image/svg+xml",
                 _ => continue,
             };
-            let bytes = Bytes::from(std::fs::read(&path)?);
             let relative = path.strip_prefix(&root).expect("file in web build");
+            let shell = relative == Path::new("index.html");
+            let bytes = if shell {
+                // Link unfurlers need absolute metadata URLs. Never use the request host or query.
+                let origin = origin.replace('&', "&amp;").replace('"', "&quot;");
+                let html = std::fs::read_to_string(&path)?;
+                Bytes::from(html.replace("content=\"/", &format!("content=\"{origin}/")))
+            } else {
+                Bytes::from(std::fs::read(&path)?)
+            };
             let serve =
                 get(move || async move { ([(CONTENT_TYPE, mime), (CACHE_CONTROL, cache)], bytes) });
-            if relative == Path::new("index.html") {
+            if shell {
                 // Only the pages declared by this build share the shell. Missing files stay 404s.
                 for route in std::fs::read_to_string(root.join("routes.txt"))?.lines() {
                     app = app.route(route, serve.clone());

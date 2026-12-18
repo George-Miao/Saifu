@@ -18,10 +18,11 @@ export function Appearance({ defaultTheme }: { defaultTheme: Theme }) {
   useLayoutEffect(() => {
     const system = matchMedia('(prefers-color-scheme: dark)')
     const root = document.documentElement
-    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!
+    const bars = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
     function apply() {
       root.dataset.theme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode
-      bar.content = getComputedStyle(root).backgroundColor
+      const color = getComputedStyle(root).backgroundColor
+      for (const bar of bars) bar.content = color
     }
     apply()
     if (mode !== 'system') return

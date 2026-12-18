@@ -2,22 +2,81 @@
   "id": "/",
   "name": "Saifu",
   "short_name": "Saifu",
-  "description": "Review transactions, set budgets and track recurring payments.",
+  "description": "Track spending, set monthly budgets and see what’s left after upcoming bills.",
   "lang": "en",
+  "dir": "ltr",
   "categories": ["finance"],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "any",
+  "prefer_related_applications": false,
   "theme_color": "#f5f6fb",
   "background_color": "#f5f6fb",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icon-monochrome.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Review transactions",
+      "short_name": "To Review",
+      "description": "Open transactions waiting for review.",
+      "url": "/transactions?review=1",
+      "icons": [{ "src": "/shortcut-transactions.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Categories",
+      "description": "Check spending and adjust category budgets.",
+      "url": "/categories",
+      "icons": [{ "src": "/shortcut-categories.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Recurrings",
+      "description": "See upcoming bills and recurring payments.",
+      "url": "/recurrings",
+      "icons": [{ "src": "/shortcut-recurrings.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Accounts",
+      "description": "Check balances and manage bank connections.",
+      "url": "/accounts",
+      "icons": [{ "src": "/shortcut-accounts.png", "sizes": "96x96", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-dashboard.png",
+      "sizes": "1220x944",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Dashboard showing cash flow, spending progress and upcoming bills"
+    },
+    {
+      "src": "/screenshot-categories.png",
+      "sizes": "520x1082",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Monthly category budgets with spending limits in dark mode"
     }
   ]
 }
