@@ -53,6 +53,10 @@
     text-transform: uppercase;
   }
 }
+button.tag:has(> svg:only-child) {
+  aspect-ratio: 1;
+  padding: 0;
+}
 @media (max-width: 600px) {
   .tag:is(button, a) {
     width: 20px;

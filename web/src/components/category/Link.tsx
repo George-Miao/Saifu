@@ -8,11 +8,11 @@ import s from '@/components/category/Link.module.css'
 
 export type Tag = ReturnType<typeof category> & { color?: string }
 
-const icons: Partial<Record<Entry['kind'], LucideIcon>> = {
-  transfer: ArrowLeftRight,
-  duplicate: Copy,
-  hold: Copy,
-  income: BanknoteArrowDown,
+const typeTags: Partial<Record<Entry['kind'], { icon: LucideIcon; text?: string }>> = {
+  income: { icon: BanknoteArrowDown },
+  transfer: { icon: ArrowLeftRight, text: 'Internal' },
+  duplicate: { icon: Copy },
+  hold: { icon: Copy, text: 'Possible' },
 }
 
 function tagColor({ color }: Tag) {
@@ -39,7 +39,8 @@ export function CategoryTag({
   tag?: Tag
   onClick: () => void
 }) {
-  const Icon = icons[item.kind] ?? CircleHelp
+  const type = typeTags[item.kind]
+  const Icon = type?.icon ?? CircleHelp
   const label = tag?.label ?? transactionTypes[item.kind]
   const action = tag ? 'Change category' : 'Transaction type'
   return (
@@ -58,7 +59,7 @@ export function CategoryTag({
       ) : (
         <>
           <Icon size={14} aria-hidden />
-          <span className={s.name}>{label}</span>
+          {type?.text && <span className={s.name}>{type.text}</span>}
         </>
       )}
     </button>

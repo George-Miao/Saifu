@@ -77,8 +77,8 @@ export function TransactionList({
       )}
       {totals && totals.unresolved > 0 && (
         <p className={s.notice}>
-          Choose a type for {totals.unresolved}{' '}
-          {totals.unresolved === 1 ? 'transaction' : 'transactions'} excluded from totals.
+          {totals.unresolved} {totals.unresolved === 1 ? 'transaction needs' : 'transactions need'} a
+          type to count toward totals.
         </p>
       )}
       {ledger && !rows.length && (
