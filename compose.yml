@@ -1,0 +1,50 @@
+x-saifu: &saifu
+  image: ghcr.io/george-miao/saifu:${SAIFU_TAG:-c0f23f3}
+  restart: unless-stopped
+  # Local mode requires a loopback bind inside the container.
+  network_mode: host
+  env_file:
+    - path: .env
+      required: false
+  environment: &server
+    SAIFU_BIND: ${SAIFU_BIND:-127.0.0.1:5190}
+    SAIFU_LOCAL: ${SAIFU_LOCAL:-1}
+
+services:
+  saifu-sqlite:
+    <<: *saifu
+    profiles: [sqlite]
+    volumes:
+      - sqlite:/app/.data
+
+  saifu-postgresql:
+    <<: *saifu
+    profiles: [postgresql]
+    environment:
+      <<: *server
+      SAIFU_POSTGRES_URL: postgres://saifu:${POSTGRES_PASSWORD:-}@127.0.0.1:${POSTGRES_PORT:-5433}/saifu
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:19-alpine
+    profiles: [postgresql]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: saifu
+      POSTGRES_DB: saifu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "saifu", "-d", "saifu"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  sqlite:
+  postgres:
