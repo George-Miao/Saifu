@@ -14,7 +14,7 @@
 
 - **Free to spend** - See what’s left after upcoming bills, alongside income, spending and net cash flow.
 - **Budgets** - Set monthly limits by category or group and compare spending across months.
-- **Transactions** - Sync bank accounts or enter purchases by hand. See which transactions match as you edit a rule, then save to apply it across your bank history.
+- **Transactions** - Sync bank accounts or enter purchases by hand. Search all history by default, or pick a month, year to date or the past year. Preview matching transactions before applying a rule.
 - **Recurrings** - Spot subscriptions and match payments by name, amount and date.
 - **Accounts** - Track net worth and balance history across your accounts.
 

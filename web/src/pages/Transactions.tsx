@@ -113,6 +113,8 @@ export function TransactionList({
         </div>
       )}
       <DatedEntries
+        key={ledger?.month.range?.key ?? ledger?.month.month}
+        showYear={!!ledger?.month.range}
         entries={!ledger ? undefined : dashboard ? rows.slice(0, 4) : rows}
         renderEntry={renderEntry}
         pendingRows={dashboard ? 4 : 8}

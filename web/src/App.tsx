@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation } from 'wouter'
 import {
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   House,
   Landmark,
   ListFilter,
@@ -15,13 +13,13 @@ import logo from '@/assets/logo.svg'
 import { Appearance } from '@/components/Appearance'
 import { ModalNavigation } from '@/components/Modal'
 import { NumberPrivacy, useNumbers } from '@/components/Numbers'
-import { Skeleton } from '@/components/Skeleton'
+import { PeriodPicker } from '@/components/PeriodPicker'
 import { Accounts } from '@/pages/Accounts'
 import { Monthly } from '@/pages/Monthly'
 import { SessionGate, type Session } from '@/pages/Session'
 import { api } from '@/utils/api'
-import { monthOffset, type CategoryOrder } from '@/utils/categories'
-import { summarize, type Month, type TransactionOrder } from '@/utils/ledger'
+import type { CategoryOrder } from '@/utils/categories'
+import { isRange, summarize, type Month, type TransactionOrder } from '@/utils/ledger'
 import { pages, paths, tabNames, type Tab } from '@/utils/routes'
 import s from '@/styles/app.module.css'
 
@@ -32,8 +30,6 @@ const tabIcons = {
   Recurrings: CalendarDays,
   Accounts: Landmark,
 }
-
-const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
 
 function Brand({ height }: { height: number }) {
   return (
@@ -125,11 +121,13 @@ function LedgerApp({ session }: { session?: Session }) {
   const [month, setMonth] = useState<Month>()
   const [revision, setRevision] = useState(0)
   const [failed, setFailed] = useState(false)
-  const key = period ?? session?.today.slice(0, 7)
-  // Never put the previous month's amounts under the newly selected date.
+  const current = session?.today.slice(0, 7)
+  // Only explicit choices follow the user between pages.
+  const key =
+    tab !== 'Accounts' && current ? period ?? (tab === 'Transactions' ? 'all' : current) : undefined
   const ledger = useMemo(() => {
-    if (!session || !month || month.month !== key) return
-    const { today } = session
+    if (!session || !month || (month.range?.key ?? month.month) !== key) return
+    const today = month.range?.end ?? session.today
     return { month, today, totals: summarize(month, today) }
   }, [session, month, key])
   function refresh() {
@@ -150,7 +148,8 @@ function LedgerApp({ session }: { session?: Session }) {
     if (!key) return
     const controller = new AbortController()
     setFailed(false)
-    api(`/api/month?month=${key}`, { signal: controller.signal })
+    const query = isRange(key) ? `range=${key}` : `month=${key}`
+    api(`/api/month?${query}`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw Error(String(response.status))
         return response.json()
@@ -175,31 +174,7 @@ function LedgerApp({ session }: { session?: Session }) {
           </div>
         )}
         {tab !== 'Accounts' && (
-          <div className={s.month} key={`month:${tab}`}>
-            <button
-              aria-label="Previous month"
-              title="Previous month"
-              disabled={!key}
-              onClick={() => key && setPeriod(monthOffset(key, -1))}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <time dateTime={key} aria-live="polite">
-              {key ? (
-                <span key={key}>{monthLabel.format(new Date(`${key}-01T12:00:00`))}</span>
-              ) : (
-                <Skeleton width="10ch" />
-              )}
-            </time>
-            <button
-              aria-label="Next month"
-              title="Next month"
-              disabled={!key}
-              onClick={() => key && setPeriod(monthOffset(key, 1))}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
+          <PeriodPicker key={`period:${tab}`} value={key} current={current} onChange={setPeriod} />
         )}
         {tab === 'Accounts' ? (
           <Accounts ready={!!session} refresh={refresh} />
@@ -208,7 +183,7 @@ function LedgerApp({ session }: { session?: Session }) {
             <Monthly
               key={tab}
               ledger={ledger}
-              period={key}
+              period={key && isRange(key) ? current : key}
               tab={tab}
               order={order}
               onOrderChange={setOrder}

@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Circle, Link2, Tag as TagIcon } from 'lucide-react'
 import { api, entryPath } from '@/utils/api'
 import { CategoryTag, type Tag } from '@/components/category/Link'
@@ -8,23 +8,40 @@ import { useNumbers } from '@/components/Numbers'
 import { Skeleton } from '@/components/Skeleton'
 import s from '@/components/transaction/List.module.css'
 
-const dayLabel = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-})
+const day = { weekday: 'long', month: 'long', day: 'numeric' } as const
+const dayLabel = new Intl.DateTimeFormat('en-US', day)
+const datedLabel = new Intl.DateTimeFormat('en-US', { ...day, year: 'numeric' })
+const batchSize = 100
 
 export function DatedEntries({
   entries,
   renderEntry,
   heading: Heading = 'h3',
+  showYear = false,
   pendingRows = 4,
 }: {
   entries: Entry[] | undefined
   pendingRows?: number
   renderEntry: (entry: Entry) => ReactNode
   heading?: 'h3' | 'h4'
+  showYear?: boolean
 }) {
+  // Search and sort the full period, but mount long histories as the user scrolls.
+  const [limit, setLimit] = useState(batchSize)
+  const more = useRef<HTMLButtonElement>(null)
+  const hasMore = !!entries && entries.length > limit
+  useEffect(() => {
+    if (!hasMore) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setLimit(limit + batchSize)
+      },
+      { rootMargin: '400px' },
+    )
+    observer.observe(more.current!)
+    return () => observer.disconnect()
+  }, [hasMore, limit])
+
   if (!entries) {
     return (
       <div className={s.entries} aria-hidden>
@@ -56,21 +73,30 @@ export function DatedEntries({
       </div>
     )
   }
+  const label = showYear ? datedLabel : dayLabel
   // Separate adjacent days without regrouping an amount or name sort.
   return (
     <div className={s.entries}>
-      {entries.map((entry, index) => (
-        <Fragment key={entry.id}>
-          {entry.date !== entries[index - 1]?.date && (
-            <Heading className={s.day}>
-              <time dateTime={entry.date}>
-                {dayLabel.format(new Date(`${entry.date}T12:00:00`))}
-              </time>
-            </Heading>
-          )}
-          {renderEntry(entry)}
-        </Fragment>
-      ))}
+      {Array.from({ length: Math.min(limit, entries.length) }, (_, index) => {
+        const entry = entries[index]
+        return (
+          <Fragment key={entry.id}>
+            {entry.date !== entries[index - 1]?.date && (
+              <Heading className={s.day}>
+                <time dateTime={entry.date}>
+                  {label.format(new Date(`${entry.date}T12:00:00`))}
+                </time>
+              </Heading>
+            )}
+            {renderEntry(entry)}
+          </Fragment>
+        )
+      })}
+      {hasMore && (
+        <button ref={more} className={s.more} onClick={() => setLimit(limit + batchSize)}>
+          Show more
+        </button>
+      )}
     </div>
   )
 }

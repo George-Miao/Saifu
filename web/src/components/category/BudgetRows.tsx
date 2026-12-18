@@ -12,6 +12,7 @@ import s from '@/components/category/BudgetRows.module.css'
 
 type Props = {
   rows: SpendingRow[]
+  aggregate: boolean
   search: string
   selected?: string
   opensDrawer: boolean
@@ -25,20 +26,23 @@ type Props = {
 function BudgetControls({
   item,
   ceiling,
+  aggregate,
   previousMonth,
   elapsed,
   editGroup,
   saved,
-}: Pick<Props, 'previousMonth' | 'elapsed' | 'editGroup' | 'saved'> & {
+}: Pick<Props, 'aggregate' | 'previousMonth' | 'elapsed' | 'editGroup' | 'saved'> & {
   item: SpendingRow
   ceiling: number
 }) {
   const { hidden, money } = useNumbers()
-  const { draft, setDraft, commit, error } = useBudget(item, saved)
+  const readOnly = aggregate || hidden
+  const { draft, setDraft, commit, error } = useBudget(aggregate ? undefined : item, saved)
   const [mode, setMode] = useState<'initial' | 'editing' | 'invalid' | 'returnFocus'>()
   const errorId = useId()
   const { name, spent, expected: reserved, group } = item
   const limit = draft ?? item.budget
+  const unbudgeted = aggregate && !limit
   const left = limit - spent - reserved
   const paid = Math.max(0, spent)
   const expected = Math.max(0, spent + reserved) - paid
@@ -69,7 +73,7 @@ function BudgetControls({
     <>
       <span className={s.amounts} title={detail}>
         {money(spent + reserved)} /{' '}
-        {hidden ? (
+        {readOnly ? (
           <span className={s.amount}>{formatted}</span>
         ) : group ? (
           <button
@@ -106,7 +110,7 @@ function BudgetControls({
         )}
       </span>
       <div className={s.adjust}>
-        {group || hidden ? (
+        {group || readOnly ? (
           <div className={s.slider}>
             <div className={s.track}>
               <div className={s.budget} style={{ width: `${(100 * limit) / ceiling}%` }} />
@@ -141,11 +145,13 @@ function BudgetControls({
         )}
         <span
           className={s.balance}
-          data-pace={previousMonth ? undefined : pace(spent, reserved, limit, elapsed)}
+          data-pace={previousMonth || unbudgeted ? undefined : pace(spent, reserved, limit, elapsed)}
         >
           {previousMonth
             ? `${money(item.previous)} in ${previousMonth}`
-            : `${money(Math.abs(left))} ${left < 0 ? 'over' : 'left'}`}
+            : unbudgeted
+              ? 'No budget'
+              : `${money(Math.abs(left))} ${left < 0 ? 'over' : 'left'}`}
         </span>
       </div>
       {mode === 'invalid' ? (
@@ -176,7 +182,7 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
     return { largest, expected }
   }, [rows])
 
-  // Share one scale across the month, regardless of filtering or collapsed groups.
+  // Share one scale across the period, regardless of filtering or collapsed groups.
   const ceiling = useBudgetCeiling(largest)
 
   function line(item: SpendingRow, nested = false) {
@@ -219,8 +225,8 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
             </span>
             {item.members && !search && <span className={s.count}>{item.members.length}</span>}
           </span>
-          {!!item.group?.unassigned && (
-            <span className={s.unassigned}>{money(item.group.unassigned)} unassigned</span>
+          {!!item.unassigned && (
+            <span className={s.unassigned}>{money(item.unassigned)} unassigned</span>
           )}
         </button>
         {item.key ? (
@@ -239,7 +245,7 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
   }
   return (
     <>
-      <div className={s.legend}>
+      <div className={s.legend} data-aggregate={controls.aggregate || undefined}>
         <span>Spent</span>
         {expected && <span className={s.expected}>Expected</span>}
         <span className={s.limit}>Budget</span>

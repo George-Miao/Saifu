@@ -115,9 +115,9 @@ export const InvalidPrecision: StoryObj = editor('expense', {
   submit: true,
 })
 export const ZeroAmount: StoryObj = editor('income', { ...income, amount: '0', submit: true })
-export const OutsideMonth: StoryObj = editor('income', {
+export const FutureDate: StoryObj = editor('income', {
   ...income,
-  date: '2026-04-30',
+  date: '2026-05-19',
   submit: true,
 })
 export const Saving: StoryObj = editor('income', { ...income, submit: true, failure: 'loading' })

@@ -1,5 +1,5 @@
 import type { History } from '@/utils/categories'
-import type { CategoryGroup, Entry, Month } from '@/utils/ledger'
+import { isRange, type CategoryGroup, type Entry, type Month, type RangeKey } from '@/utils/ledger'
 import type { Session } from '@/pages/Session'
 import type { Scenario } from '../scenario'
 import { createAccounts } from './accounts'
@@ -101,6 +101,23 @@ export function createApi(scenario: Scenario) {
     return month
   }
 
+  function span(key: RangeKey): Month {
+    const dates = new Set(scenario.month === 'empty' ? [] : Object.keys(history))
+    for (const date of months.keys()) dates.add(date)
+    const start =
+      key === 'all' ? `${[...dates].sort()[0]}-01` : key === 'ytd' ? '2026-01-01' : '2025-05-19'
+    const entries: Entry[] = []
+    for (const date of dates) {
+      if (date < start.slice(0, 7) || date > period) continue
+      for (const entry of snapshot(date).entries) {
+        if (entry.date > today) continue
+        if (entry.date >= start || (entry.dueDate && entry.dueDate >= start && entry.dueDate <= today))
+          entries.push(entry)
+      }
+    }
+    return { ...current, entries, range: { key, start, end: today } }
+  }
+
   return async function handle(request: Request): Promise<Response> {
     const { pathname, search, searchParams } = new URL(request.url)
     const { method, signal } = request
@@ -129,8 +146,11 @@ export function createApi(scenario: Scenario) {
       } satisfies Session)
     }
     if (pathname === '/api/auth/logout') return error(401)
-    if (pathname === '/api/month')
+    if (pathname === '/api/month') {
+      const range = searchParams.get('range')
+      if (range) return isRange(range) ? Response.json(span(range)) : error(422)
       return Response.json(snapshot(searchParams.get('month') ?? period))
+    }
     if (pathname === '/api/categories/history') {
       const data: History = scenario.month === 'empty' ? {} : { ...history }
       for (const [previous, name] of renames) {

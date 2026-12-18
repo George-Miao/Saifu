@@ -240,6 +240,10 @@ button.rename:hover {
   font-size: 11px;
   line-height: 1.25;
 }
+.guide,
+.budgetLine {
+  transition: bottom 300ms var(--ease);
+}
 .guide {
   position: absolute;
   z-index: 1;
@@ -407,6 +411,7 @@ button.rename:hover {
 }
 .activity h3 {
   margin: 0;
+  text-wrap: balance;
 }
 .activity > h3 {
   margin-bottom: 10px;

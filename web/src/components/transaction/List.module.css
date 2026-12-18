@@ -16,6 +16,14 @@
   font-size: 13px;
   font-weight: 620;
 }
+.entries .more {
+  justify-self: center;
+  margin-top: 12px;
+  color: var(--accent);
+}
+.entries .more:hover {
+  background: var(--soft);
+}
 .day:first-child {
   margin-top: 14px;
 }

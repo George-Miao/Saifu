@@ -1,21 +1,35 @@
 import { ArrowUpRight, Eye, EyeOff, Plus, Wallet } from 'lucide-react'
 import { Link } from 'wouter'
 import { IconButton } from '@/components/IconButton'
-import type { Ledger } from '@/utils/ledger'
+import { rangeLabels, type Ledger } from '@/utils/ledger'
 import { Skeleton } from '@/components/Skeleton'
 import { useNumbers } from '@/components/Numbers'
 import s from '@/styles/app.module.css'
 
+const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
+const fullDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+})
+
 function Chart({ ledger }: { ledger: Ledger }) {
   const { money } = useNumbers()
   const { today, totals } = ledger
-  const period = ledger.month.month
+  const { month: period, range } = ledger.month
   const { budget, spent, daily } = totals
-  const month = new Date(`${period}-01T12:00:00`).toLocaleDateString('en-US', { month: 'short' })
+  const format = range ? fullDate : monthDay
+  const label = (date: string) => format.format(new Date(`${date}T12:00:00`))
+  const first = label(range?.start ?? `${period}-01`)
+  const last = label(range?.end ?? `${period}-${daily.length}`)
   const currentMonth = today.slice(0, 7)
   const days =
-    currentMonth === period ? Number(today.slice(-2)) : currentMonth > period ? daily.length : 0
-  const end = Math.max(days, daily.findLastIndex((n) => n !== 0) + 1)
+    range || currentMonth > period
+      ? daily.length
+      : currentMonth === period
+        ? Number(today.slice(-2))
+        : 0
+  const end = days === daily.length ? days : Math.max(days, daily.findLastIndex((n) => n !== 0) + 1)
   const x = (day: number) => (100 * day) / daily.length
   // Refunds can put net spending below zero or below an earlier peak.
   let low = 0,
@@ -49,7 +63,7 @@ function Chart({ ledger }: { ledger: Ledger }) {
     <div
       className={s.plot}
       role="img"
-      aria-label={`${money(spent)} spent of ${money(budget)} budget`}
+      aria-label={`${range ? `${first} to ${last}: ` : ''}${money(spent)} spent of ${money(budget)} budget`}
     >
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -61,13 +75,15 @@ function Chart({ ledger }: { ledger: Ledger }) {
         {[8, 36, 65, 94].map((level) => (
           <path key={level} d={`M0 ${level}H100`} stroke="white" opacity=".15" />
         ))}
-        <path
-          d={`M0 ${base}L100 ${y(budget)}`}
-          stroke="white"
-          strokeWidth="2"
-          strokeDasharray="5 6"
-          opacity=".75"
-        />
+        {(!range || budget > 0) && (
+          <path
+            d={range ? `M0 ${y(budget)}H100` : `M0 ${base}L100 ${y(budget)}`}
+            stroke="white"
+            strokeWidth="2"
+            strokeDasharray="5 6"
+            opacity=".75"
+          />
+        )}
         {current && (
           <path d={`M${x(days)} 0V100`} stroke="white" opacity=".55" strokeDasharray="2 4" />
         )}
@@ -83,11 +99,9 @@ function Chart({ ledger }: { ledger: Ledger }) {
       </svg>
       <i className={s.dot} style={{ left: `${x(end)}%`, top: `${y(spent)}%` }} />
       <div className={s.axis}>
-        <span>{month} 1</span>
+        <span>{first}</span>
         {current && <b style={{ left: `clamp(25%, ${x(days)}%, 75%)` }}>Today</b>}
-        <span>
-          {month} {daily.length}
-        </span>
+        <span>{last}</span>
       </div>
     </div>
   )
@@ -111,12 +125,14 @@ export function Spending({
     />
   )
   const totals = ledger?.totals
+  const range = ledger?.month.range
+  const unbudgeted = range && !totals?.budget
   if (totals && !totals.categories.length && !totals.budget) {
     return (
       <section className={`${s.hero} ${s.welcome}`}>
         <img src="/cards.svg" alt="" width="320" height="252" />
         <div className={s.kicker}>
-          <Wallet size={18} /> Monthly budget {privacy}
+          <Wallet size={18} /> {range ? rangeLabels[range.key] : 'Monthly budget'} {privacy}
         </div>
         <h2>Plan your spending</h2>
         <button onClick={start}>
@@ -125,12 +141,15 @@ export function Spending({
       </section>
     )
   }
+  let heading = range ? 'Budget left' : 'Free to Spend'
+  if (!totals) heading = 'Monthly budget'
+  else if (unbudgeted) heading = 'Spent'
+  else if (totals.left < 0) heading = 'Over Budget'
   return (
     <section className={s.hero}>
       <div className={s.heading}>
         <div className={s.kicker}>
-          <Wallet size={19} />{' '}
-          {!totals ? 'Monthly budget' : totals.left < 0 ? 'Over Budget' : 'Free to Spend'}
+          <Wallet size={19} /> {heading}
         </div>
         {categoriesHref && (
           <Link
@@ -144,16 +163,27 @@ export function Spending({
         )}
       </div>
       <div className={s.balance}>
-        <strong>{totals ? money(Math.abs(totals.left)) : <Skeleton width="4.5ch" />}</strong>
+        <strong>
+          {totals ? (
+            money(unbudgeted ? totals.spent : Math.abs(totals.left))
+          ) : (
+            <Skeleton width="4.5ch" />
+          )}
+        </strong>
         {privacy}
       </div>
       <div className={s.legend}>
         <i />
-        Spent <i />
-        Budget pace
+        Spent
+        {!unbudgeted && (
+          <>
+            <i />
+            {range ? 'Total budget' : 'Budget pace'}
+          </>
+        )}
       </div>
       {ledger ? (
-        <Chart ledger={ledger} />
+        <Chart key={range?.key ?? ledger.month.month} ledger={ledger} />
       ) : (
         <div className={s.plot} aria-hidden>
           <Skeleton width="100%" height="100%" />

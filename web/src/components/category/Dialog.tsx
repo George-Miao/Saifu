@@ -208,7 +208,7 @@ export function CategoryDialog({
           />
           <EmojiPicker key={previous} current={savedEmoji ?? category(next).emoji} />
           <label>
-            Budget ($)
+            {month.range ? 'Monthly budget ($)' : 'Budget ($)'}
             <AmountInput
               key={previous}
               name="amount"

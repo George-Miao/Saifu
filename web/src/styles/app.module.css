@@ -248,12 +248,12 @@ svg {
 .app main > :not(.month, .actions) {
   grid-column: 1/-1;
 }
-.month time span,
+.period span,
 .month svg,
 .actions svg {
   animation: reveal 260ms var(--ease) backwards;
 }
-.month time span {
+.period span {
   display: block;
   margin-inline: auto;
 }
@@ -273,7 +273,7 @@ svg {
   box-shadow: 0 2px 5px light-dark(#0e06300a, #00000026);
 }
 .actions .iconButton,
-.month button {
+.month .iconButton {
   width: var(--action-size);
   padding: 0;
 }
@@ -285,21 +285,40 @@ svg {
 }
 .month {
   margin-inline-start: auto;
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  width: min(100%, 208px);
+  min-width: 0;
   gap: 1px;
-}
-.month time {
-  min-width: 115px;
-  text-align: center;
+  transition: background-color 160ms;
 }
 .month button {
-  color: var(--muted);
   height: 100%;
   border-radius: inherit;
+  font-size: 14px;
+  font-weight: 650;
 }
-.month button:hover,
+.month .period {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  container-type: inline-size;
+}
+.period svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  transition: color 160ms;
+}
+.period svg:last-child {
+  left: auto;
+  right: 12px;
+}
+.period:hover svg {
+  color: inherit;
+}
+.month button:enabled:hover,
 .filters button:hover {
   background: var(--soft);
   color: var(--accent);
@@ -1169,15 +1188,10 @@ button.iconButton {
   }
   .month {
     margin-inline-start: 0;
+    width: 100%;
   }
-  .month time {
-    flex: 1;
-    min-width: 0;
-    line-height: 1.2;
-    container-type: inline-size;
-  }
-  .month time span {
-    font-size: clamp(12px, 13cqi, 14px);
+  .period span {
+    font-size: clamp(12px, 12cqi, 14px);
   }
   .grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1238,8 +1252,8 @@ button.iconButton {
     width: 105px;
     height: auto;
   }
-  .month button {
-    width: 7vw;
+  .month .iconButton {
+    width: max(24px, 7vw);
   }
   .hero {
     --pad: 21px;
@@ -1317,8 +1331,11 @@ button.iconButton {
   }
 }
 @media (max-width: 365px) {
-  .month {
-    font-size: 13px;
+  .period svg {
+    left: 8px;
+  }
+  .period svg:last-child {
+    right: 8px;
   }
   .app nav a span {
     display: none;

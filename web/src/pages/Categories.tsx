@@ -33,7 +33,13 @@ import { Spending } from '@/components/Spending'
 import { GroupDialog } from '@/components/category/GroupDialog'
 import { IconButton } from '@/components/IconButton'
 import { Modal, useModal } from '@/components/Modal'
-import type { CategoryGroup, Entry, Ledger, TransactionOrder } from '@/utils/ledger'
+import {
+  rangeLabels,
+  type CategoryGroup,
+  type Entry,
+  type Ledger,
+  type TransactionOrder,
+} from '@/utils/ledger'
 import { Skeleton, SkeletonRows } from '@/components/Skeleton'
 import { useNumbers } from '@/components/Numbers'
 import type { BudgetSaved } from '@/hooks/useBudget'
@@ -111,12 +117,15 @@ export function Categories({
 }: Props) {
   const { money } = useNumbers()
   const { month, totals } = ledger ?? {}
+  const range = month?.range
+  const calendarMonth = month?.month ?? period
+  const selection = range?.key ?? calendarMonth
   const catalog = month?.catalog
   const [draft, setDraft] = useState<CategoryDraft>()
   const [group, setGroup] = useState<CategoryGroup | 'new'>()
   const [query, setQuery] = useState('')
   const [transactionOrder, setTransactionOrder] = useState<TransactionOrder>('newest')
-  const [picked, setPicked] = useState<{ id?: string; month: string }>()
+  const [picked, setPicked] = useState<{ id?: string; period?: string; month: string }>()
   const [, navigate] = useLocation()
   const params = new URLSearchParams(useSearch())
   const [rename, setRename] = useState<{ previous: string; name: string; returnFocus: boolean }>()
@@ -139,9 +148,9 @@ export function Categories({
   const drawer = useModal(() => navigate(paths.Categories, { replace: true }))
   const detail = useRef<HTMLElement>(null)
   const listTitle = useRef<HTMLHeadingElement>(null)
-  const budgeted = totals && totals.budget > 0
+  const compareBudget = !!range || !!totals?.budget
   const elapsed =
-    ledger && ledger.today.startsWith(ledger.month.month)
+    ledger && !range && ledger.today.startsWith(ledger.month.month)
       ? Number(ledger.today.slice(-2)) / ledger.totals.daily.length
       : 1
 
@@ -176,7 +185,7 @@ export function Categories({
     setRename(undefined)
   }, [rename, replacement, category, navigate, editAfterRename])
 
-  const previous = period && monthOffset(period, -1)
+  const previous = !range && historyMonth ? monthOffset(historyMonth, -1) : undefined
   const last = previous ? history?.[previous] : undefined
   const showUncategorized = selectedId === 'category:'
   const rows = useMemo(
@@ -190,11 +199,13 @@ export function Categories({
       if (selected) break
     }
   }
-  const label = period && monthFormat.format(new Date(`${period}-01T12:00:00`))
+  const label = range
+    ? `Spent · ${rangeLabels[range.key]}`
+    : calendarMonth && `Spent in ${monthFormat.format(new Date(`${calendarMonth}-01T12:00:00`))}`
   const benchmark =
-    budgeted || !previous ? 'Budget' : monthFormat.format(new Date(`${previous}-01T12:00:00`))
-  const comparison = budgeted
-    ? totals.budget
+    compareBudget || !previous ? 'Budget' : monthFormat.format(new Date(`${previous}-01T12:00:00`))
+  const comparison = compareBudget
+    ? totals?.budget
     : history
       ? rows.reduce((sum, r) => sum + r.previous, 0)
       : undefined
@@ -263,9 +274,11 @@ export function Categories({
     } else finish()
   }
 
-  // A month belongs to the selected category, not to its desktop or mobile presentation.
-  if (picked && picked.id !== selected?.id) {
-    setPicked(replacement ? { id: selected?.id, month: picked.month } : undefined)
+  // Preserve a drilldown across drawer changes and renames, not across periods.
+  if (picked && (picked.period !== selection || picked.id !== selected?.id)) {
+    setPicked(
+      replacement && picked.period === selection ? { ...picked, id: selected?.id } : undefined,
+    )
   }
 
   function details() {
@@ -297,7 +310,9 @@ export function Categories({
         inDrawer={compact}
         picked={picked?.month}
         pick={(month) =>
-          setPicked(picked?.month === month ? undefined : { id: selected?.id, month })
+          setPicked(
+            picked?.month === month ? undefined : { id: selected?.id, period: selection, month },
+          )
         }
       />
     )
@@ -325,7 +340,7 @@ export function Categories({
           <div className={`${app.card} ${s.summary}`}>
             <span>
               <b>{totals ? money(totals.spent + totals.reserved) : <Skeleton />}</b>
-              Spent in {label ?? <Skeleton width="3ch" />}
+              {label ?? <Skeleton width="10ch" />}
             </span>
             <Ring rows={rows} target={comparison} />
             <span>
@@ -338,7 +353,7 @@ export function Categories({
                   money(comparison)
                 )}
               </b>
-              {!ledger || budgeted ? 'Total budget' : `Spent in ${benchmark}`}
+              {!ledger || compareBudget ? 'Total budget' : `Spent in ${benchmark}`}
             </span>
             {!!totals?.reserved && <small>Includes {money(totals.reserved)} expected</small>}
           </div>
@@ -368,13 +383,15 @@ export function Categories({
               <SkeletonRows count={8} icon />
             ) : (
               <BudgetRows
+                key={selection}
                 rows={rows}
+                aggregate={!!range}
                 search={query.trim().toLowerCase()}
                 selected={selected?.id}
                 opensDrawer={compact}
                 show={show}
                 editGroup={setGroup}
-                previousMonth={!budgeted && history ? benchmark : undefined}
+                previousMonth={!compareBudget && history ? benchmark : undefined}
                 elapsed={elapsed}
                 saved={budgetSaved}
               />

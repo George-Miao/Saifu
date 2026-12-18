@@ -151,6 +151,7 @@ export function Monthly({
         group={tag(item.category)}
         today={today}
         dated={tab === 'Categories'}
+        showYear={!!month?.range}
         openRule={setSchedule}
         pay={setPayment}
         viewMatch={setClassification}

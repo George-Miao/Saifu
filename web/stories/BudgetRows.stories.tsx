@@ -34,6 +34,7 @@ function IndividualBudgets({ elapsed = 18 / 31 }: { elapsed?: number }) {
         <section className={`${app.card} ${categories.list}`}>
           <BudgetRows
             rows={rows}
+            aggregate={false}
             search=""
             selected={selected}
             opensDrawer={false}

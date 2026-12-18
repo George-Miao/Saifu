@@ -27,7 +27,7 @@ import { IconButton } from '@/components/IconButton'
 import { InlineEditor } from '@/components/InlineEditor'
 import { Modal } from '@/components/Modal'
 import { Skeleton, SkeletonRows } from '@/components/Skeleton'
-import { sortTransactions, type Entry, type Month } from '@/utils/ledger'
+import { rangeLabels, sortTransactions, type Entry, type Month } from '@/utils/ledger'
 import { useNumbers } from '@/components/Numbers'
 import { TransactionSort, type TransactionSortProps } from '@/components/transaction/Sort'
 import { useBudget, useBudgetCeiling, type BudgetSaved } from '@/hooks/useBudget'
@@ -39,7 +39,7 @@ const transactionMonth = new Intl.DateTimeFormat('en-US', { month: 'long', year:
 
 function Trend({
   values,
-  period,
+  month,
   picked,
   pick,
   elapsed,
@@ -48,9 +48,8 @@ function Trend({
   savedBudget,
   editor,
   edit,
-}: Pick<Props, 'picked' | 'pick' | 'elapsed'> & {
+}: Pick<Props, 'month' | 'picked' | 'pick' | 'elapsed'> & {
   values: Map<string, number>
-  period: string
   spent: number
   expected: number
   savedBudget: number
@@ -58,6 +57,7 @@ function Trend({
   edit?: () => void
 }) {
   const { hidden, money } = useNumbers()
+  const { month: period, range } = month
   const [active, setActive] = useState<number>()
   const tap = useRef<{ x: number; y: number; month?: string } | null>(null)
   const { category, draft, setDraft, commit } = editor
@@ -85,6 +85,7 @@ function Trend({
   const scale = (value: number) => `${(100 * value) / (high - low)}%`
   const draggable = category && !hidden
   const guide = !draggable && (category || budget > 0) ? { bottom: scale(budget - low) } : undefined
+  const guideLabel = guide && (range ? `${money(budget)}/mo` : money(budget))
   return (
     <div className={s.trend}>
       <div className={s.chart} onMouseLeave={() => setActive(undefined)}>
@@ -204,11 +205,15 @@ function Trend({
           guide && (
             <div className={s.budgetLine} style={guide}>
               {edit && !hidden ? (
-                <button title="Edit budget" onClick={edit}>
-                  {money(budget)}
+                <button
+                  title={range ? 'Edit monthly budget' : 'Edit budget'}
+                  aria-label={range ? `${guideLabel}, edit monthly budget` : undefined}
+                  onClick={edit}
+                >
+                  {guideLabel}
                 </button>
               ) : (
-                <span>{money(budget)}</span>
+                <span>{guideLabel}</span>
               )}
             </div>
           )
@@ -285,7 +290,7 @@ export function PendingDetails({ inDrawer, selected }: { inDrawer: boolean; sele
 }
 
 function MonthlyBudget({
-  period,
+  month,
   values,
   selected,
   totals,
@@ -295,14 +300,22 @@ function MonthlyBudget({
   ...trend
 }: Pick<
   Props,
-  'selected' | 'totals' | 'benchmark' | 'comparison' | 'budgetSaved' | 'elapsed' | 'pick' | 'picked'
+  | 'month'
+  | 'selected'
+  | 'totals'
+  | 'benchmark'
+  | 'comparison'
+  | 'budgetSaved'
+  | 'elapsed'
+  | 'pick'
+  | 'picked'
 > & {
-  period: string
   values?: Map<string, number> | null
   edit?: () => void
 }) {
   const { money } = useNumbers()
-  const editor = useBudget(selected, budgetSaved)
+  const { month: period, range } = month
+  const editor = useBudget(range ? undefined : selected, budgetSaved)
   const savedBudget = selected?.budget ?? totals.budget
   const budget = editor.draft ?? savedBudget
   const spent = selected?.spent ?? totals.spent
@@ -313,10 +326,17 @@ function MonthlyBudget({
     <>
       <div className={s.figures}>
         <span>
-          Spent in {monthLabel.format(new Date(`${period}-01T12:00:00`))}
+          {range
+            ? `Spent · ${rangeLabels[range.key]}`
+            : `Spent in ${monthLabel.format(new Date(`${period}-01T12:00:00`))}`}
           <b>{money(spent + expected)}</b>
         </span>
-        {totals.budget > 0 || budget > 0 ? (
+        {range && !budget ? (
+          <span>
+            Total budget
+            <b>{money(budget)}</b>
+          </span>
+        ) : totals.budget > 0 || budget > 0 ? (
           <span data-over={left < 0}>
             {left < 0 ? 'Over budget' : 'Left'}
             <b>{money(Math.abs(left))}</b>
@@ -342,10 +362,10 @@ function MonthlyBudget({
         <Trend
           {...trend}
           values={values}
-          period={period}
-          spent={spent}
-          expected={expected}
-          savedBudget={savedBudget}
+          month={month}
+          spent={range ? (values.get(period) ?? 0) : spent}
+          expected={range ? 0 : expected}
+          savedBudget={savedBudget / totals.months}
           editor={editor}
         />
       )}
@@ -357,17 +377,18 @@ function MonthlyBudget({
 function Transactions({
   month,
   today,
-  period,
+  picked,
   included,
   transactionSort,
   renderEntry,
-}: Pick<Props, 'month' | 'today' | 'transactionSort' | 'renderEntry'> & {
-  period: string
+}: Pick<Props, 'month' | 'today' | 'picked' | 'transactionSort' | 'renderEntry'> & {
   included?: Set<string>
 }) {
   const [history, setHistory] = useState<Entry[] | null>()
   const [revision, setRevision] = useState(0)
-  const current = period === month.month
+  const period = picked ?? month.month
+  const range = picked ? undefined : month.range
+  const current = !picked || (!month.range && picked === month.month)
 
   useEffect(() => {
     if (current) return
@@ -390,17 +411,25 @@ function Transactions({
 
   const source = current ? month.entries : history
   const newest = useMemo(
-    () => source && categoryTransactions(source, period, included, current ? undefined : today),
-    [source, period, included, current, today],
+    () =>
+      source && categoryTransactions(source, range ?? period, included, current ? undefined : today),
+    [source, range, period, included, current, today],
   )
   const entries = useMemo(
     () => newest && sortTransactions(newest, transactionSort.value),
     [newest, transactionSort.value],
   )
+  const firstYear = range?.start.slice(0, 4)
+  const lastYear = range?.end.slice(0, 4)
+  const years = firstYear === lastYear ? firstYear : `${firstYear}-${lastYear}`
   return (
     <section className={s.activity} aria-live="polite" aria-busy={entries === undefined}>
       <div className={app.heading}>
-        <h3>{transactionMonth.format(new Date(`${period}-01T12:00:00`))}</h3>
+        <h3>
+          {range
+            ? `${rangeLabels[range.key]} · ${years}`
+            : transactionMonth.format(new Date(`${period}-01T12:00:00`))}
+        </h3>
         <TransactionSort {...transactionSort} />
       </div>
       {entries === null ? (
@@ -413,9 +442,14 @@ function Transactions({
           />
         </div>
       ) : entries?.length === 0 ? (
-        <p>No transactions this month.</p>
+        <p>{range ? 'No transactions in this period.' : 'No transactions this month.'}</p>
       ) : (
-        <DatedEntries entries={entries} renderEntry={renderEntry} heading="h4" />
+        <DatedEntries
+          entries={entries}
+          renderEntry={renderEntry}
+          heading="h4"
+          showYear={!!month.range}
+        />
       )}
     </section>
   )
@@ -503,8 +537,9 @@ export function CategoryDetails({
   renderEntry,
 }: Props) {
   const { money } = useNumbers()
-  const period = month.month
+  const { month: period, range } = month
   const budgeted = totals.budget > 0
+  const compare = !range || budgeted
   const values = useMemo(() => history && monthlySpend(history, selected), [history, selected])
   const included = useMemo(() => {
     if (!selected) return
@@ -513,10 +548,10 @@ export function CategoryDetails({
   const bills = included ? totals.bills.filter((item) => included.has(item.category)) : totals.bills
   const transactions = (picked || selected) && (
     <Transactions
-      key={picked ?? period}
+      key={`transactions:${picked ?? range?.key ?? period}`}
       month={month}
       today={today}
-      period={picked ?? period}
+      picked={picked}
       included={included}
       transactionSort={transactionSort}
       renderEntry={renderEntry}
@@ -566,7 +601,8 @@ export function CategoryDetails({
         {inDrawer && <Modal.Close className={app.iconButton} />}
       </div>
       <MonthlyBudget
-        period={period}
+        key={range?.key ?? period}
+        month={month}
         values={values}
         selected={selected}
         totals={totals}
@@ -622,8 +658,12 @@ export function CategoryDetails({
             <tr>
               <th scope="col">{selected ? 'Categories' : 'All categories'}</th>
               <th scope="col">Spent</th>
-              <th scope="col">{benchmark}</th>
-              <th scope="col">{budgeted ? 'Left' : 'Change'}</th>
+              {compare && (
+                <>
+                  <th scope="col">{benchmark}</th>
+                  <th scope="col">{budgeted ? 'Left' : 'Change'}</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -646,19 +686,23 @@ export function CategoryDetails({
                     </button>
                   </th>
                   <td>{money(amount)}</td>
-                  <td>{budgeted ? money(row.budget) : history ? money(row.previous) : '-'}</td>
-                  <td data-over={budgeted && difference < 0}>
-                    {budgeted || history ? money(difference) : '-'}
-                  </td>
+                  {compare && (
+                    <>
+                      <td>{budgeted ? money(row.budget) : history ? money(row.previous) : '-'}</td>
+                      <td data-over={budgeted && difference < 0}>
+                        {budgeted || history ? money(difference) : '-'}
+                      </td>
+                    </>
+                  )}
                 </tr>
               )
             })}
-            {!!selected?.group?.unassigned && (
+            {!!selected?.unassigned && (
               <tr>
                 <th scope="row">Unassigned</th>
                 <td>-</td>
-                <td>{money(selected.group.unassigned)}</td>
-                <td>{money(selected.group.unassigned)}</td>
+                <td>{money(selected.unassigned)}</td>
+                <td>{money(selected.unassigned)}</td>
               </tr>
             )}
           </tbody>
@@ -666,8 +710,8 @@ export function CategoryDetails({
       )}
       {bills.length > 0 && (
         <section className={s.activity}>
-          <h3>Expected this month</h3>
-          <DatedEntries entries={bills} renderEntry={renderEntry} heading="h4" />
+          <h3>{range ? `Expected · ${rangeLabels[range.key]}` : 'Expected this month'}</h3>
+          <DatedEntries entries={bills} renderEntry={renderEntry} heading="h4" showYear={!!range} />
         </section>
       )}
       {!transactionsFirst && transactions}

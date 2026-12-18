@@ -1,0 +1,85 @@
+.presets,
+.grid {
+  display: grid;
+  gap: 8px;
+}
+.presets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 8px;
+}
+.picker .year {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-inline: 12px;
+  height: 40px;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 740;
+  letter-spacing: -0.03em;
+  border-radius: 12px;
+}
+.year svg {
+  color: var(--muted);
+  transition: rotate 180ms var(--ease);
+}
+.year[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 44px);
+}
+.picker :is(.presets, .grid) button {
+  position: relative;
+  min-height: 44px;
+  padding-inline: 0;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.presets button {
+  background: var(--bg);
+}
+.picker button[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  translate: -50% 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.picker button:is(:enabled:hover, [aria-current='date']) {
+  color: var(--accent);
+  background: var(--soft);
+}
+.picker button[aria-pressed='true']:enabled {
+  background: var(--accent);
+  color: var(--panel);
+}
+.picker button[aria-pressed='true']::after {
+  background: currentColor;
+}
+.picker button:disabled {
+  cursor: default;
+}
+.grid,
+.year span {
+  animation: page 180ms var(--ease) backwards;
+}
+@keyframes page {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}

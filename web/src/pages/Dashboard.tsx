@@ -20,7 +20,7 @@ export function Dashboard({
 }: MonthlyEntries & { edit: (mode: 'budget' | 'bill') => void }) {
   const { ledger, tag } = entries
   const { money } = useNumbers()
-  const { month, totals } = ledger ?? {}
+  const totals = ledger?.totals
   const hasBudgets = totals && (totals.categories.length > 0 || totals.budget > 0)
 
   function budgetDial(c: Totals['categories'][number]) {
@@ -29,7 +29,10 @@ export function Dashboard({
     const left = c.limit - c.spent - c.reserved
     const spent = Math.max(c.spent, 0)
     const detail = `${money(c.spent)} spent · ${money(c.reserved)} expected · ${money(c.limit)} budgeted`
-    const balance = (
+    const unbudgeted = ledger?.month.range && !c.limit
+    const balance = unbudgeted ? (
+      <span>{money(c.spent + c.reserved)} spent</span>
+    ) : (
       <span data-over={left < 0}>
         {money(Math.abs(left))} {left < 0 ? 'over' : 'left'}
       </span>
@@ -40,7 +43,9 @@ export function Dashboard({
       <div
         key={c.name}
         className={s.dial}
-        style={{ '--color': left < 0 ? 'var(--error)' : group.color } as CSSProperties}
+        style={
+          { '--color': !unbudgeted && left < 0 ? 'var(--error)' : group.color } as CSSProperties
+        }
         title={detail}
       >
         <CategoryLink tag={group} iconClass={s.badge} />
@@ -86,10 +91,11 @@ export function Dashboard({
               </div>
             ))}
       </div>
-      {month?.groups?.map((group) =>
+      {ledger?.month.groups?.map((group) =>
         group.unassigned > 0 ? (
           <Link className={s.add} key={group.id} href={groupHref(group.id)}>
-            {group.name} · {money(group.unassigned)} unassigned <ChevronRight size={16} />
+            {group.name} · {money(group.unassigned * ledger.totals.months)} unassigned{' '}
+            <ChevronRight size={16} />
           </Link>
         ) : null,
       )}

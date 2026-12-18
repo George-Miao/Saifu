@@ -54,7 +54,10 @@
     transparent 2px 5px
   );
 }
-.legend .limit::before {
+.legend[data-aggregate] .limit::before {
+  background: color-mix(in srgb, var(--muted) 27%, var(--panel));
+}
+.legend:not([data-aggregate]) .limit::before {
   width: 11px;
   height: 11px;
   background: var(--panel);
@@ -239,6 +242,19 @@
   height: 6px;
   background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat;
   border-radius: 6px;
+}
+.slider > .track {
+  transform-origin: left;
+  transition: scale 300ms var(--ease);
+}
+@starting-style {
+  .slider > .track {
+    scale: 0 1;
+  }
+}
+.slider > .track .budget,
+.slider > .track .spending i {
+  transition: width 300ms var(--ease);
 }
 .budget {
   height: 100%;

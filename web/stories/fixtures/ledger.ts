@@ -151,6 +151,16 @@ export const entries = {
   rent: bill('rent', 'Cedar Court', 149500, 28, 'Housing'),
 } satisfies Record<string, Entry>
 
+const pastNames = [
+  'Spruce Foods',
+  'Lantern Kitchen',
+  'Eastside Grill',
+  'Rail ticket',
+  'Alpine Coffee',
+  'Pine Street Payroll',
+  'Cedar Court',
+]
+
 function pastEntries(date: string): Entry[] {
   const offset = Number(date.slice(0, 4)) * 12 + Number(date.slice(-2))
   return [
@@ -163,7 +173,8 @@ function pastEntries(date: string): Entry[] {
     entries.rent,
   ].map((item, i) => ({
     ...item,
-    bank: item.bank && { ...item.bank },
+    name: pastNames[i],
+    bank: item.bank && { ...item.bank, nickname: undefined },
     id: `${date}-${item.id}`,
     kind: item.kind === 'bill' ? 'expense' : item.kind,
     amount: item.amount + ((offset * (i + 11) * 73) % Math.ceil(item.amount / 2)),
