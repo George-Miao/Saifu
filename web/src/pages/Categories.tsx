@@ -170,7 +170,7 @@ export function Categories({
   useEffect(() => {
     if (!rename) return
     if (replacement) {
-      navigate(categoryHref(rename.name), { replace: true })
+      navigate(categoryHref(rename.name), { replace: true, transition: false })
       if (editAfterRename) setDraft({ name: rename.name, existing: true })
     } else if (category === rename.previous) return
     setRename(undefined)

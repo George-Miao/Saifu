@@ -13,6 +13,7 @@ import {
 import '@fontsource-variable/dm-sans/index.css'
 import logo from '@/assets/logo.svg'
 import { Appearance } from '@/components/Appearance'
+import { ModalNavigation } from '@/components/Modal'
 import { NumberPrivacy, useNumbers } from '@/components/Numbers'
 import { Skeleton } from '@/components/Skeleton'
 import { Accounts } from '@/pages/Accounts'
@@ -229,7 +230,9 @@ export function App() {
     <SessionGate>
       {(session) => (
         <NumberPrivacy defaultHidden={session?.hideNumbers ?? false}>
-          <LedgerApp session={session} />
+          <ModalNavigation>
+            <LedgerApp session={session} />
+          </ModalNavigation>
         </NumberPrivacy>
       )}
     </SessionGate>

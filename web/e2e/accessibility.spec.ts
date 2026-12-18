@@ -91,6 +91,28 @@ test.describe('phone in dark mode', () => {
     colorScheme: 'dark',
   })
 
+  test('a category jump from a picker over a drawer opens only the destination', async ({
+    page,
+    request,
+  }) => {
+    await addPurchase(request)
+    await expect(
+      await request.put('/api/categories', { data: { name: 'Dining', limit: 5000 } }),
+    ).toBeOK()
+    await page.goto('/categories?category=Transit')
+    const drawer = page.getByRole('dialog', { name: /Transit/ })
+    await drawer.getByRole('button', { name: /Change category for Bus pass/ }).tap()
+    const picker = page.getByRole('dialog', { name: 'Choose category' })
+    await picker.getByRole('link', { name: /View category: .*Dining/ }).tap()
+    await expect(page).toHaveURL(/\/categories\?category=Dining$/)
+    const dining = page.getByRole('dialog', { name: /Dining/ })
+    await expect(dining).toBeInViewport()
+    await expect(page.locator('[role="dialog"]')).toHaveCount(1)
+    await dining.getByRole('button', { name: 'Close' }).tap()
+    await expect(page).toHaveURL(/\/categories$/)
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  })
+
   test('category transactions open in a named drawer and do not overflow the screen', async ({
     page,
   }) => {
