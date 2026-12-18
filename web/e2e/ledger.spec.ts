@@ -7,7 +7,7 @@ test('a budget spans months, but a purchase and its review belong to the posting
   await page.getByRole('button', { name: 'New category' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Category name').fill('Transit')
-  await dialog.getByLabel('Budget for all months ($)').fill('100.50')
+  await dialog.getByLabel('Budget ($)').fill('100.50')
   await dialog.getByRole('button', { name: 'Add category' }).click()
   const budget = page.getByRole('button', { name: '$100.50, edit budget for Transit' })
   await expect(budget).toHaveText('$100.50')

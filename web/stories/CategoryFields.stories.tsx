@@ -92,7 +92,7 @@ export const EmojiPickerCurrentOutsideShortcuts: StoryObj = {
 function expand(input?: string, collapse = false): StoryObj['play'] {
   return async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'More emojis' }))
-    const field = await canvas.findByRole('textbox', { name: 'Custom emoji' })
+    const field = await canvas.findByRole('textbox', { name: 'Search or paste an emoji' })
     if (input) await userEvent.type(field, input)
     if (collapse) await userEvent.click(canvas.getByRole('button', { name: 'Fewer emojis' }))
   }
@@ -107,7 +107,8 @@ export const EmojiPickerCustomCollapsed: StoryObj = {
   ...EmojiPickerShortcuts,
   play: expand(category('Books').emoji, true),
 }
-export const EmojiPickerInvalidText: StoryObj = { ...EmojiPickerShortcuts, play: expand('coffee') }
+export const EmojiPickerSearch: StoryObj = { ...EmojiPickerShortcuts, play: expand('coffee') }
+export const EmojiPickerNoMatches: StoryObj = { ...EmojiPickerShortcuts, play: expand('xyz') }
 export const EmojiPickerMultiple: StoryObj = {
   ...EmojiPickerShortcuts,
   play: expand(category('Books').emoji + category('Coffee').emoji),

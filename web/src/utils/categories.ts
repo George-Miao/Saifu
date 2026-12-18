@@ -51,6 +51,10 @@ export function isEmoji(value: string) {
   return singleEmoji.test(value)
 }
 
+export function containsEmoji(value: string) {
+  return value.search(matcher) !== -1
+}
+
 export function categoryNameError(name: string, catalog: Catalog, previous: string) {
   if (!/^[^\p{Cc}]{1,100}$/u.test(name)) return 'Enter a name between 1 and 100 characters.'
   if (name !== previous && Object.hasOwn(catalog, name)) return 'This category already exists.'

@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { saveCategory } from '@/utils/api'
 import { category, categoryNameError } from '@/utils/categories'
-import { categoryItems, EmojiPicker, readEmoji } from '@/components/category/Fields'
+import { CategoryName, categoryItems, EmojiPicker, readEmoji } from '@/components/category/Fields'
 import { Dropdown } from '@/components/Dropdown'
 import { cents, dollars } from '@/utils/money'
 import type { Month } from '@/utils/ledger'
@@ -14,11 +14,13 @@ export type CategoryDraft = 'budget' | { name: string; existing?: boolean }
 type Props = {
   month: Month
   draft?: CategoryDraft
+  pick?: (name: string) => void
+  unavailable?: ReadonlyMap<string, string>
   close: () => void
   saved: (name: string, previous?: string) => void
 }
 
-export function CategoryDialog({ month, draft = 'budget', close, saved }: Props) {
+export function CategoryDialog({ month, draft = 'budget', pick, unavailable, close, saved }: Props) {
   const modal = useModal(close)
   const choose = draft === 'budget'
   const [previous, setPrevious] = useState(!choose && draft.existing ? draft.name : '')
@@ -37,9 +39,11 @@ export function CategoryDialog({ month, draft = 'budget', close, saved }: Props)
     [month.categories, previous],
   )
 
-  function field(name: string) {
-    const invalid = error?.field === name
-    return { name, 'aria-invalid': invalid, 'aria-describedby': invalid ? errorId : undefined }
+  function select(value: string) {
+    if (pick) return modal.dismiss(() => pick(value))
+    setPrevious(value)
+    setName(value)
+    setError(null)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -85,29 +89,28 @@ export function CategoryDialog({ month, draft = 'budget', close, saved }: Props)
               label="Category"
               items={choices}
               value={previous}
-              onChange={(value) => {
-                setPrevious(value)
-                setName(value)
-                setError(null)
-              }}
+              onChange={select}
             />
           )}
-          <label>
-            Category name
-            <input
-              {...field('name')}
-              autoComplete="off"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
+          <CategoryName
+            name="name"
+            value={name}
+            catalog={month.catalog}
+            previous={previous}
+            errorId={error?.field === 'name' ? errorId : undefined}
+            action={pick ? 'Choose' : 'Edit'}
+            unavailable={unavailable}
+            onChange={setName}
+            onSelect={select}
+          />
           <EmojiPicker key={previous} current={savedEmoji ?? category(next).emoji} />
           <label>
-            Budget for all months ($)
+            Budget ($)
             <AmountInput
               key={previous}
-              {...field('amount')}
+              name="amount"
+              aria-invalid={error?.field === 'amount'}
+              aria-describedby={error?.field === 'amount' ? errorId : undefined}
               autoComplete="off"
               placeholder="No budget"
               defaultValue={limit === undefined ? '' : dollars(limit)}

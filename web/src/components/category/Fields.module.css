@@ -4,11 +4,56 @@
   align-items: center;
   gap: 10px;
 }
-.option > :first-child {
+.option > :first-child,
+.matches button > :first-child {
   font: 1em/1 var(--emoji-font);
   text-align: center;
 }
-.option > :last-child {
+.option > :last-child,
+.matches button > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.name {
+  display: grid;
+  gap: 6px;
+}
+.matches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  margin: -4px;
+  max-height: 88px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.name .matches button {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--accent);
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.name .matches button:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.name .matches button:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  color: var(--muted);
+  background: var(--bg);
+}
+.matches small {
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -17,21 +62,19 @@
   gap: 8px;
 }
 .heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   font-size: 14px;
   font-weight: 650;
-}
-.heading small {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
 }
 .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: clamp(4px, 1.6vw, 8px);
+}
+.grid [role='status'] {
+  grid-column: span 6;
+  align-self: center;
+  color: var(--muted);
+  font-size: 14px;
 }
 .picker .grid button {
   min-width: 0;

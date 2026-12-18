@@ -72,7 +72,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let flag = json!({"type":"boolean"});
     let date = json!({"type":"string","format":"date"});
     let amount = json!({"type":"integer","minimum":1,"description":"USD cents"});
-    let limit = json!({"type":"integer","minimum":0,"description":"Monthly USD cents, all months"});
+    let limit = json!({"type":"integer","minimum":0,"description":"Monthly amount in USD cents"});
     let emoji = json!({"type":"string","description":"One emoji"});
     let group = json!({"name":text,"categories":{"type":"array","items":text,"minItems":1,"uniqueItems":true},"unassigned":limit});
     let classification =
@@ -128,7 +128,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             "set_budget",
             Method::POST,
             "/api/categories",
-            "Set a category's limit across all months. Creates the category if needed and preserves its emoji unless supplied.",
+            "Set a category's monthly limit. Creates the category if needed and preserves its emoji unless supplied.",
             &["name", "limit"],
             json!({"name":text,"limit":limit,"emoji":emoji}),
         ),

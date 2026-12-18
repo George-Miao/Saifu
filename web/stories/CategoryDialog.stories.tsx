@@ -13,7 +13,7 @@ type Interaction = (
 ) => Promise<void>
 const page = paths.Categories
 const phone = { viewport: { value: 'phone', isRotated: false } }
-const budget = /^Budget for all months/
+const budget = 'Budget ($)'
 
 function open(
   title: 'New category' | 'Set budget' | 'Edit category',
@@ -78,6 +78,28 @@ export const EditCategory: StoryObj = {
   ...view(categoryHref('Dining')),
   play: open('Edit category'),
 }
+export const MatchingCategories: StoryObj = {
+  ...view(page),
+  play: open('New category', async (dialog, user) => {
+    await user.type(dialog.getByLabelText('Category name'), 'in')
+    await dialog.findByRole('button', { name: 'Edit category: Dining' })
+  }),
+}
+export const SwitchCategory: StoryObj = {
+  ...view(categoryHref('Dining')),
+  globals: { privacy: 'visible' },
+  play: open('Edit category', async (dialog, user) => {
+    const name = dialog.getByLabelText('Category name')
+    await user.clear(name)
+    await user.type(name, 'gro')
+    await user.tab({ shift: true })
+    await expect(dialog.getByRole('button', { name: 'Edit category: Groceries' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await expect(name).toHaveFocus()
+    await expect(name).toHaveValue('Groceries')
+    await expect(dialog.getByLabelText(budget)).toHaveValue('550.00')
+  }),
+}
 export const SavedEmoji: StoryObj = {
   ...view(categoryHref('Fitness')),
   play: open('Edit category'),
@@ -108,7 +130,7 @@ function emoji(interact?: Interaction): StoryObj {
     play: open('New category', async (dialog, user) => {
       await user.type(dialog.getByRole('textbox', { name: 'Category name' }), 'Weekend trips')
       await user.click(dialog.getByRole('button', { name: 'More emojis' }))
-      await dialog.findByRole('textbox', { name: 'Custom emoji' })
+      await dialog.findByRole('textbox', { name: 'Search or paste an emoji' })
       await interact?.(dialog, user)
     }),
   }
@@ -123,13 +145,20 @@ export const SelectedEmoji: StoryObj = {
 }
 export const CustomEmoji: StoryObj = {
   ...emoji(async (dialog, user) => {
-    await user.click(dialog.getByRole('textbox', { name: 'Custom emoji' }))
+    await user.click(dialog.getByRole('textbox', { name: 'Search or paste an emoji' }))
     await user.paste(category('Cycling').emoji)
+  }),
+}
+export const EmojiSearch: StoryObj = {
+  ...emoji(async (dialog, user) => {
+    await user.type(dialog.getByLabelText('Search or paste an emoji'), 'trip')
+    await dialog.findByRole('button', { name: / Travel$/ })
   }),
 }
 export const InvalidEmoji: StoryObj = {
   ...emoji(async (dialog, user) => {
-    await user.type(dialog.getByRole('textbox', { name: 'Custom emoji' }), 'trip')
+    await user.click(dialog.getByLabelText('Search or paste an emoji'))
+    await user.paste(category('Travel').emoji + category('Coffee').emoji)
     await user.click(dialog.getByRole('button', { name: 'Add category' }))
     await dialog.findByRole('alert')
   }),
@@ -181,3 +210,4 @@ export const RevealedBudget: StoryObj = {
 }
 export const Phone: StoryObj = { ...EditCategory, globals: phone }
 export const PhonePalette: StoryObj = { ...ExpandedPalette, globals: phone }
+export const PhoneSearch: StoryObj = { ...MatchingCategories, globals: phone }
