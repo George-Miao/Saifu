@@ -166,6 +166,128 @@ test.describe('phone in dark mode', () => {
     colorScheme: 'dark',
   })
 
+  test('recurring suggestion rows open drafts, but dismiss only hides that amount', async ({
+    page,
+    request,
+  }) => {
+    const { today } = await (await request.get('/api/session')).json()
+    const previous = new Date(today)
+    previous.setUTCDate(previous.getUTCDate() - 7)
+    await addPurchase(request)
+    const lastWeek = previous.toISOString().slice(0, 10)
+    for (const [date, amount] of [
+      [lastWeek, 550],
+      [lastWeek, 700],
+      [today, 700],
+    ]) {
+      await expect(
+        await request.post('/api/entries', {
+          data: { name: 'Bus pass', amount, date, category: 'Transit', kind: 'expense' },
+        }),
+      ).toBeOK()
+    }
+    await page.goto('/recurrings')
+    const heading = page.getByRole('heading', { name: /Suggested/ })
+    const row = page.getByRole('listitem').filter({ hasText: '$5.50' })
+    const other = page.getByRole('listitem').filter({ hasText: '$7' })
+    const dismiss = row.getByRole('button', { name: 'Dismiss suggestion for Bus pass' })
+    await expect(heading).toContainText('2')
+    await audit(page)
+    await row.getByText('$5.50').tap()
+    const editor = page.getByRole('dialog', { name: 'Review recurring payment' })
+    await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Bus pass')
+    await expect(editor.getByLabel('Expected amount ($)')).toHaveValue('5.50')
+    await expect(editor.getByRole('combobox', { name: 'Frequency' })).toContainText('Weekly')
+    await editor.getByRole('button', { name: 'Cancel' }).tap()
+    await page.route('**/api/schedules/dismiss', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    })
+    await dismiss.tap()
+    await expect(row.getByRole('alert')).toContainText('Could not dismiss')
+    await dismiss.press('Enter')
+    await expect(heading).toContainText('1')
+    await expect(other.getByRole('button', { name: /^Bus pass.*\$7/ })).toBeFocused()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.reload()
+    await expect(other).toBeVisible()
+    await expect(row).toHaveCount(0)
+    await other.getByRole('button', { name: 'Dismiss suggestion for Bus pass' }).press('Enter')
+    await expect(heading).toContainText('0')
+    await expect(heading).toBeFocused()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect((await (await request.get('/api/schedules')).json()).schedules).toEqual([])
+  })
+
+  test('deleting a recurring rule keeps payments and cancelling keeps unsaved edits', async ({
+    page,
+    request,
+  }) => {
+    const { today } = await (await request.get('/api/session')).json()
+    const rule = { name: 'Water', amount: 3200, category: 'Utilities', frequency: 'monthly' }
+    await expect(
+      await request.post('/api/schedules', { data: { ...rule, start: today } }),
+    ).toBeOK()
+    const { schedules } = await (await request.get('/api/schedules')).json()
+    const occurrence = `${schedules[0].id}:${today}`
+    await expect(
+      await request.put(`/api/schedules/${occurrence}/pay`, { data: { paidOn: today } }),
+    ).toBeOK()
+    await page.goto('/recurrings')
+    const open = page.getByRole('button', { name: 'Recurring rule for Water, $32' })
+    await open.tap()
+    const editor = page.getByRole('dialog', { name: 'Recurring rule' })
+    const amount = editor.getByLabel('Expected amount ($)')
+    await amount.fill('48')
+    const included = editor.getByRole('region', { name: 'Included transactions' })
+    await expect(included.getByRole('listitem')).toHaveText([/Water.*\$32/])
+    await expect(editor).toHaveJSProperty('scrollWidth', await editor.evaluate((el) => el.clientWidth))
+    await audit(page)
+    const remove = editor.getByRole('button', { name: 'Delete recurring rule' })
+    await remove.tap()
+    const confirm = page.getByRole('dialog', { name: 'Delete Water?' })
+    const cancel = confirm.getByRole('button', { name: 'Cancel' })
+    await expect(cancel).toBeFocused()
+    await audit(page)
+    await cancel.tap()
+    await expect(amount).toHaveValue('48')
+    await remove.tap()
+    await confirm.getByRole('button', { name: 'Delete rule' }).tap()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(open).toHaveCount(0)
+    await expect(page.getByText('0 unpaid · 1 paid')).toBeVisible()
+    await expect(page.getByText('$32', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Next month' }).tap()
+    await expect(page.getByText('0 unpaid · 0 paid')).toBeVisible()
+  })
+
+  test('period picker keeps the month on cancel and exposes both grids without overflow', async ({
+    page,
+    request,
+  }) => {
+    await addPurchase(request)
+    await page.goto('/transactions')
+    const period = page.getByTitle('Choose period')
+    await expect(period).toHaveText('All time')
+    await period.tap()
+    const dialog = page.getByRole('dialog', { name: 'Choose period' })
+    await expect(dialog.getByRole('button', { name: 'All time', pressed: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'This month' }).tap()
+    const month = page.locator('time[aria-live]')
+    await expect(month).toBeVisible()
+    const selected = await month.innerText()
+    await period.tap()
+    await expect(dialog.getByRole('button', { name: selected, pressed: true })).toBeVisible()
+    await audit(page)
+    await dialog.getByTitle('Choose year').tap()
+    await dialog.getByRole('button', { name: 'Previous 12 years' }).tap()
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await audit(page)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(period).toHaveText(selected)
+    await expect(page.getByRole('button', { name: 'Transaction details: Bus pass' })).toBeVisible()
+  })
+
   test('a rule can be started after a transaction moves out of the open category drawer', async ({
     page,
     request,
