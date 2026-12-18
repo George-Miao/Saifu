@@ -1,0 +1,5 @@
+CREATE TEMP TABLE parent (id BIGINT PRIMARY KEY, label TEXT);
+CREATE TEMP TABLE child (parent_id BIGINT REFERENCES parent(id));
+CREATE TEMP TABLE deferred_child (
+    parent_id BIGINT REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED
+);

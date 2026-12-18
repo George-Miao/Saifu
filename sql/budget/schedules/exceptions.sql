@@ -1,0 +1,17 @@
+, exceptions AS (
+   SELECT schedule,due FROM schedule_occurrences
+   WHERE due BETWEEN (SELECT first_day FROM span) AND (SELECT last_day FROM span)
+      OR paid_on BETWEEN (SELECT first_day FROM span) AND (SELECT last_day FROM span)
+   UNION
+   SELECT substr(b.bill,1,36),substr(b.bill,38)
+   FROM bill_links b JOIN transactions t ON t.id=b.item CROSS JOIN span
+   WHERE substr(b.bill,37,1)=':' AND
+       (substr(b.bill,38) BETWEEN first_day AND last_day OR t.posted BETWEEN first_day AND last_day)
+)
+SELECT x.schedule,x.due,o.paid_on,coalesce(o.skipped,0),coalesce(o.reviewed,0),b.item,o.category,
+       s.name,s.amount,s.category,s.frequency,
+       CASE WHEN b.item IS NULL THEN s.matching ELSE b.matching END
+FROM exceptions x JOIN schedules s ON s.id=x.schedule
+LEFT JOIN schedule_occurrences o ON o.schedule=x.schedule AND o.due=x.due
+LEFT JOIN bill_links b ON b.bill=x.schedule||':'||x.due
+ORDER BY x.schedule,x.due;

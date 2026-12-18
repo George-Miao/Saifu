@@ -1,0 +1,306 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: light-dark(#14113755, #04041394);
+  backdrop-filter: blur(5px);
+  z-index: 5;
+  animation: veil 160ms ease-out;
+}
+.popup {
+  --pad: 24px;
+  --error: light-dark(#b2253d, #ff98a6);
+  position: fixed;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(440px, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--pad);
+  border-radius: 24px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow:
+    var(--edge),
+    0 20px 80px #0a08283b;
+  animation: enter 240ms var(--ease);
+}
+@keyframes veil {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.98;
+  }
+}
+@keyframes sheet {
+  from {
+    translate: 0 100%;
+  }
+}
+.title {
+  overflow-wrap: anywhere;
+  margin: 0 44px 20px 0;
+  font-size: 22px;
+  line-height: 1.4;
+  letter-spacing: -0.045em;
+  text-wrap: pretty;
+}
+.transactionTitle .title,
+.facts .original {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+  white-space: pre-wrap;
+}
+.transactionTitle:has(> button) .title {
+  margin-right: 86px;
+}
+.transactionTitle .title ::selection,
+.facts .original ::selection {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.selection {
+  z-index: 10;
+}
+.selection[data-anchor-hidden] {
+  visibility: hidden;
+}
+.selection button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 12px;
+  padding: 10px 13px;
+  background: var(--ink);
+  color: var(--panel);
+  box-shadow: 0 5px 20px #10102c22;
+  font-size: 14px;
+  font-weight: 650;
+  animation: enter 160ms var(--ease);
+}
+.selection button:hover {
+  background: var(--accent);
+}
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: baseline;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.facts > :nth-child(even):not(.original) {
+  text-align: right;
+}
+.facts .original {
+  grid-column: 1 / -1;
+  margin-top: 5px;
+}
+.facts b,
+.facts strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.facts strong {
+  font-size: 18px;
+  white-space: nowrap;
+}
+.note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.popup fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.popup label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.popup input,
+.popup button.masked,
+.popup button[role='combobox'] {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: var(--field-border);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--panel);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  transition:
+    border-color 150ms,
+    background-color 150ms;
+}
+.popup button.masked,
+.popup button[role='combobox'] {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+  scale: none;
+}
+.popup button.masked:hover,
+.popup button[role='combobox']:is(:enabled:hover, [aria-expanded='true']) {
+  border-color: var(--accent);
+}
+.popup button[role='combobox'][aria-required='true'][data-placeholder],
+.popup input::placeholder {
+  color: var(--muted);
+}
+.popup input[aria-invalid='true'],
+.popup button[role='combobox'][aria-invalid='true'] {
+  border-color: var(--error);
+}
+.error {
+  margin: 0;
+  color: var(--error);
+  font-size: 14px;
+}
+.popup button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border: 0;
+  font: inherit;
+}
+.popup .close,
+.popup .transactionTitle > button {
+  position: absolute;
+  top: var(--pad);
+  right: var(--pad);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted);
+}
+.popup .transactionTitle > button {
+  right: calc(var(--pad) + 42px);
+  background: var(--soft);
+  color: var(--accent);
+}
+.popup .transactionTitle > button:hover,
+.popup .close:hover {
+  background: var(--accent);
+  color: var(--panel);
+}
+.popup .close svg {
+  transition: rotate 200ms var(--ease);
+}
+.popup .close:hover svg {
+  rotate: 90deg;
+}
+.popup :is(.match, .error, fieldset > label) {
+  transition:
+    opacity 180ms,
+    translate 180ms var(--ease);
+}
+@starting-style {
+  .popup :is(.match, .error, fieldset > label) {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+.popup .save {
+  margin-top: 4px;
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--accent);
+  color: var(--panel);
+  font-weight: 700;
+}
+.popup .secondary,
+.popup .choice {
+  border-radius: 12px;
+  font-weight: 650;
+  padding: 11px 14px;
+  color: var(--accent);
+}
+.popup .secondary:hover,
+.popup .choice {
+  background: var(--soft);
+}
+.popup .choice {
+  justify-items: start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.popup .choice:hover {
+  outline: 2px solid var(--accent);
+}
+.popup .choice small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.match {
+  display: grid;
+  gap: 6px;
+  background: var(--bg);
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.match span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.popup .save:hover {
+  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
+}
+.popup button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.popup :is(input, button):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 580px) {
+  .popup {
+    --pad: 16px;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    transform: translateX(-50%);
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    animation-name: sheet;
+    animation-duration: 280ms;
+  }
+  .popup::before {
+    content: '';
+    display: block;
+    margin: -6px auto 16px;
+    width: 38px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--line);
+  }
+}

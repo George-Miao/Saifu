@@ -1,0 +1,12 @@
+.direnv/
+.infisical.yaml
+.env
+.env.*
+!.env.example
+.data/
+*.sqlite*
+*.db
+*.db-*
+target/
+node_modules/
+dist/

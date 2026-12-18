@@ -1,0 +1,59 @@
+.option {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.option > :first-child {
+  font: 1em/1 var(--emoji-font);
+  text-align: center;
+}
+.option > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.picker {
+  display: grid;
+  gap: 8px;
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+  font-weight: 650;
+}
+.heading small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(4px, 1.6vw, 8px);
+}
+.picker .grid button {
+  min-width: 0;
+  height: clamp(40px, 11vw, 46px);
+  padding: 0;
+  background: var(--bg);
+  border-radius: 12px;
+  font: 22px/1 var(--emoji-font);
+}
+.picker .grid .more {
+  color: var(--accent);
+}
+.grid button:enabled:hover {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.grid button[aria-pressed='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.picker p {
+  margin: 6px 0 0;
+  color: var(--error);
+  font-size: 14px;
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Wallet">
+  <title>Wallet</title>
+  <path fill="#3B27A9" d="M6 97C6 69.6 26.5 46.8 53.2 45L202 35C224.5 33.5 242 50 242 73.5V177.3C242 202.5 220.6 221 195 221H83L6 133Z"/>
+  <path fill="#6747F3" d="M6 97A36 36 0 0 1 42 61H190A35 35 0 0 1 225 96V194Q225 222 198 222H42A36 36 0 0 1 6 186Z"/>
+  <path fill="#3B27A9" d="M238 109A12 12 0 0 1 250 121V157A12 12 0 0 1 238 169H172A30 30 0 0 1 172 109Z"/>
+  <circle fill="#BDFA78" cx="178" cy="139" r="18"/>
+</svg>

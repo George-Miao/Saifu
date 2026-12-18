@@ -1,0 +1,15 @@
+INSERT INTO transactions (id,account,remote,name,amount,posted) VALUES
+('same','a','same','FIBER #27',-7000,'2011-04-01'),
+('extra','a','extra','Fiber 27 monthly',-7000,'2011-04-01'),
+('early','a','early','Fiber 27',-7000,'2011-03-31'),
+('late-fiber','a','late-fiber','Fiber 27',-7000,'2011-04-02'),
+('higher','a','higher','Fiber 27',-7100,'2011-04-01'),
+('one-off','a','one-off','One off',-12345,'2015-07-01'),
+('power-early','a','power-early','NORTH-POWER 154',-9801,'2016-12-01'),
+('power-low','a','power-low','North Power',-9800,'2017-01-01'),
+('power-high','a','power-high','North Power',-10600,'2017-01-01'),
+('other','a','other','South Power',-10200,'2017-01-01'),
+('power-late','a','power-late','North Power *227',-10599,'2018-02-01'),
+('before','a','before','North Power',-10000,'2018-11-30'),
+('after','a','after','North Power',-10000,'2019-02-02'),
+('metro','a','metro','Metro card',-803,'2020-01-15');

@@ -1,0 +1,15 @@
+[package]
+name = "compio-simplefin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+compio = { version = "0.19", default-features = false, features = ["polling", "time"] }
+cyper = { version = "0.9", default-features = false, features = ["rustls", "stream"] }
+futures-util = { version = "0.3", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+rustls-platform-verifier = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,125 @@
+.manager,
+.suggestions {
+  overflow-wrap: anywhere;
+}
+.suggestions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.manager h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  letter-spacing: -0.035em;
+}
+.manager ul,
+.suggestions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.manager li,
+.suggestions li {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.row,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row {
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.row b {
+  flex: none;
+}
+.note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.row + .note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 8px;
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.status {
+  margin-right: auto;
+  color: var(--muted);
+  text-transform: capitalize;
+  font-size: 13px;
+  font-weight: 700;
+}
+.status[data-status='active'] {
+  color: var(--accent);
+}
+.confirm button {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.actions .archive {
+  color: var(--error);
+  background: var(--bg);
+}
+.confirm button:hover {
+  color: var(--panel);
+  background: var(--accent);
+}
+.disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure summary svg:last-child {
+  margin-left: auto;
+  transition: rotate 180ms var(--ease);
+}
+.disclosure[open] summary svg:last-child {
+  rotate: 180deg;
+}
+.disclosure .fields {
+  margin-top: 12px;
+}
+.fields,
+.tolerance,
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tolerance {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.tolerance button {
+  margin-bottom: 5px;
+}
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

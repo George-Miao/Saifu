@@ -1,0 +1,13 @@
+**
+!server/Cargo.lock
+!server/**/Cargo.toml
+!server/**/*.rs
+!sql/**/*.sql
+sql/tests/
+!web/index.html
+!web/package.json
+!web/pnpm-lock.yaml
+!web/public/**
+!web/src/**
+!web/tsconfig.json
+!web/vite.config.ts

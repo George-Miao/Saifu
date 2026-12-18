@@ -1,0 +1,18 @@
+[package]
+name = "compio-ledger-pg"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[dependencies]
+compio = { version = "0.19", default-features = false, features = ["fs", "net", "polling"] }
+compio-postgres = { version = "0.3", default-features = false, features = ["tls-custom"] }
+futures-channel = { version = "0.3", features = ["sink"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+percent-encoding = "2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+url = "2"
+
+[dev-dependencies]
+compio = { version = "0.19", default-features = false, features = ["macros"] }

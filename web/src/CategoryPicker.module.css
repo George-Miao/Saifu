@@ -1,0 +1,59 @@
+.picker[role='dialog'] {
+  display: flex;
+  flex-direction: column;
+}
+.tools,
+.choices li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tools {
+  margin-bottom: 12px;
+}
+.tools button {
+  width: 46px;
+  height: 46px;
+}
+.choices {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+  margin: 0 -5px -5px;
+  padding: 5px;
+}
+.choices li + li {
+  margin-top: 4px;
+}
+.choices li button,
+.choices li a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 12px;
+}
+.choices li button {
+  flex: 1;
+  gap: 12px;
+  padding: 10px 12px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.choices li button > span {
+  font: 18px/1 var(--emoji-font);
+}
+.choices li button svg {
+  margin-left: auto;
+}
+.choices li a {
+  flex: 0 0 44px;
+  justify-content: center;
+  color: var(--muted);
+}
+.choices button[aria-pressed='true'],
+.choices :is(a, button):hover {
+  background: var(--soft);
+  color: var(--accent);
+}

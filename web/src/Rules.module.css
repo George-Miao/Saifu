@@ -1,0 +1,177 @@
+.dialog {
+  overflow-wrap: anywhere;
+}
+.dialog > .stack {
+  gap: 20px;
+}
+@media (min-width: 581px) {
+  .dialog[role='dialog'] {
+    width: min(520px, 95vw);
+  }
+}
+.stack,
+.match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.match {
+  grid-template-columns: minmax(0, 1fr) 152px;
+  gap: 12px;
+}
+.category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.category > button {
+  width: 46px;
+  height: 46px;
+  background: var(--soft);
+  color: var(--accent);
+}
+.heading {
+  margin: 4px 0;
+  font-size: 16px;
+  letter-spacing: -0.035em;
+}
+.note,
+.notice {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.notice,
+.selected {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+.notice {
+  margin-bottom: 12px;
+  color: var(--ink);
+}
+.dialog .add,
+.summary div,
+.rules li,
+.transactions li,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog .add {
+  justify-content: center;
+  margin: 0;
+}
+.rules,
+.transactions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rules li,
+.transactions li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.rules li {
+  padding-block: 20px;
+  gap: 12px;
+}
+.rules li:last-child {
+  padding-bottom: 4px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.summary span,
+.transactions small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.summary div {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+}
+.summary svg {
+  flex: none;
+}
+.position {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dialog .secondary,
+.dialog .danger {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+.dialog .secondary:hover {
+  background: color-mix(in srgb, var(--accent) 17%, var(--panel));
+}
+.dialog .danger {
+  background: color-mix(in srgb, var(--error) 10%, var(--panel));
+  color: var(--error);
+}
+.dialog .danger:hover {
+  background: color-mix(in srgb, var(--error) 18%, var(--panel));
+}
+.transactions {
+  max-height: min(36dvh, 340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+.transactions li {
+  justify-content: space-between;
+  gap: 16px;
+  padding-right: 8px;
+}
+.transactions strong {
+  max-width: 50%;
+  text-align: right;
+  flex: none;
+}
+.actions {
+  align-items: stretch;
+}
+.dialog .actions button {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+@media (max-width: 420px) {
+  .match {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .position {
+    display: none;
+  }
+  .rules li {
+    gap: 9px;
+  }
+  .rules li .summary {
+    margin-right: 3px;
+  }
+}

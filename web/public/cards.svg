@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 252" fill="none">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#f9f3ff"/><stop offset=".48" stop-color="#dcd2ff"/><stop offset="1" stop-color="#9989ff"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".05" y1="0" x2=".86" y2="1">
+      <stop stop-color="#e9ffb8"/><stop offset=".56" stop-color="#bdff97"/><stop offset="1" stop-color="#80eab2"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".6" y2="1">
+      <stop stop-color="white" stop-opacity=".98"/><stop offset="1" stop-color="white" stop-opacity=".08"/>
+    </linearGradient>
+    <clipPath id="card"><rect width="186" height="118" rx="17"/></clipPath>
+    <filter id="shade" x="-60%" y="-60%" width="220%" height="240%">
+      <feDropShadow dy="12" stdDeviation="10" flood-color="#1e0b83" flood-opacity=".36"/>
+    </filter>
+  </defs>
+  <g filter="url(#shade)">
+    <g transform="translate(47 83) rotate(-23)">
+      <rect width="186" height="118" y="3" rx="17" fill="#9182f7"/>
+      <rect width="186" height="118" rx="17" fill="url(#back)" stroke="url(#edge)" stroke-width="2"/>
+      <path fill="#7860d0" opacity=".56" d="M0 23h186v22H0z"/>
+    </g>
+    <g transform="translate(76 72) rotate(10)">
+      <rect width="186" height="118" y="3" rx="17" fill="#78d49d"/>
+      <rect width="186" height="118" rx="17" fill="url(#front)"/>
+      <g clip-path="url(#card)" fill="white" fill-opacity=".24">
+        <path d="M46 124C125 111 127-19 191-20v164z"/>
+        <path d="M96 124C156 86 168 38 195 40v92z"/>
+      </g>
+      <rect width="186" height="118" rx="17" stroke="url(#edge)" stroke-width="2"/>
+      <rect x="18" y="18" width="31" height="24" rx="6" fill="#fff" fill-opacity=".74"/>
+      <path d="M18 26h9v8h-9m31-8h-9v8h9M28 18v4l5 4 6-4v-4M28 42v-4l5-4 6 4v4" stroke="#8dc78b" stroke-linecap="round"/>
+      <g fill="#254662">
+        <circle cx="22" cy="91" r="3.5"/><circle cx="36" cy="91" r="3.5"/><circle cx="50" cy="91" r="3.5"/><circle cx="64" cy="91" r="3.5"/>
+        <circle cx="145" cy="90" r="12" opacity=".86"/><circle cx="158" cy="90" r="12" opacity=".5"/>
+      </g>
+    </g>
+  </g>
+  <path d="M45 15q1 13 13 14-12 1-13 14-1-13-13-14 12-1 13-14ZM280 146q1 15 14 16-13 1-14 16-1-15-14-16 13-1 14-16Z" fill="#efffd9"/>
+  <path d="M257 38q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Z" fill="#d3ffa3"/>
+</svg>

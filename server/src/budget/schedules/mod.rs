@@ -1,0 +1,324 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header::CACHE_CONTROL};
+use axum::response::IntoResponse;
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::{Error, MAX_CENTS, name, validate_date};
+use crate::Ledger;
+use crate::store::{
+    Row, Statement, Value,
+    Value::{Integer, Text},
+    sql,
+};
+use cadence::{Cadence, date};
+use matching::Matching;
+pub(super) use matching::{MAX_DAYS, Rule, merchant};
+
+mod actions;
+mod cadence;
+mod matching;
+mod suggestions;
+
+#[cfg(test)]
+mod tests;
+
+pub(super) fn router() -> Router<Ledger> {
+    Router::new()
+        .route("/api/schedules", get(list).post(create))
+        .route("/api/schedules/{id}", put(change))
+        .route("/api/schedules/{id}/matching", put(matching::change))
+        .route("/api/schedules/{id}/category", put(actions::categorize))
+        .route("/api/schedules/{id}/skip", put(actions::skip))
+        .route("/api/schedules/{id}/pay", put(actions::pay))
+        .route("/api/schedules/{id}/review", put(actions::review))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Bill {
+    name: String,
+    amount: i64,
+    category: String,
+    start: String,
+    frequency: String,
+
+    #[serde(default, skip_serializing_if = "Matching::is_empty")]
+    matching: Matching,
+
+    #[serde(skip_serializing)]
+    emoji: Option<&'static emojis::Emoji>,
+}
+
+impl Bill {
+    fn read(row: &mut Row) -> Self {
+        Self {
+            name: row.text(),
+            amount: row.number(),
+            category: row.text(),
+            start: row.text(),
+            frequency: row.text(),
+            matching: Matching::read(row),
+            emoji: None,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Schedule {
+    id: String,
+    status: String,
+
+    #[serde(flatten)]
+    bill: Bill,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct List {
+    schedules: Vec<Schedule>,
+    suggestions: Vec<Bill>,
+    match_days: i64,
+}
+
+async fn list(State(ledger): State<Ledger>) -> Result<impl IntoResponse, Error> {
+    let today = date(&ledger.today());
+    let mut reads = vec![sql!("budget/schedules/list", [],)];
+    if ledger.options.suggest_bills {
+        reads.push(suggestions::history(today));
+    }
+    let mut results = ledger.db.run(reads).await?.into_iter();
+    let schedules = results
+        .next()
+        .unwrap()
+        .into_iter()
+        .map(|mut row| Schedule {
+            id: row.text(),
+            status: row.text(),
+            bill: Bill::read(&mut row),
+        })
+        .collect::<Vec<_>>();
+    let match_days = ledger.options.match_days;
+    let suggestions = results
+        .next()
+        .map(|history| suggestions::detect(&schedules, history, today, match_days))
+        .unwrap_or_default();
+    Ok((
+        [(CACHE_CONTROL, "no-store")],
+        Json(List {
+            schedules,
+            suggestions,
+            match_days,
+        }),
+    ))
+}
+
+async fn create(State(ledger): State<Ledger>, Json(bill): Json<Bill>) -> Result<StatusCode, Error> {
+    ledger.db.run(writes(bill, ledger.today(), true)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) fn seed(value: serde_json::Value, today: &str) -> Option<Vec<Statement>> {
+    writes(serde_json::from_value(value).ok()?, today.to_owned(), false).ok()
+}
+
+fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Error> {
+    if !(1..=MAX_CENTS).contains(&bill.amount) {
+        return Err(Error::Invalid("Use a positive amount in whole cents"));
+    }
+    validate_date(&bill.start)?;
+    if Cadence::parse(&bill.frequency).is_none() {
+        return Err(Error::Invalid("Choose a valid bill frequency"));
+    }
+    let id = Uuid::new_v4().to_string();
+    // A past anchor reserves earlier bills. A future anchor can be paused today.
+    let since = today.min(bill.start.clone());
+    let category = name(&bill.category)?;
+    Ok(vec![
+        super::catalog::record(&category, bill.emoji, replace),
+        sql!(
+            "budget/schedules/create",
+            [
+                Text(id.clone()),
+                Text(name(&bill.name)?),
+                Integer(bill.amount),
+                Text(category),
+                Text(bill.start),
+                Text(bill.frequency),
+                bill.matching.store()?,
+            ],
+        ),
+        sql!("budget/schedules/activate", [Text(id), Text(since)],),
+    ])
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    action: String,
+}
+
+async fn change(
+    State(ledger): State<Ledger>,
+    Path(id): Path<String>,
+    Json(change): Json<Change>,
+) -> Result<StatusCode, Error> {
+    let status = match change.action.as_str() {
+        "pause" => "paused",
+        "resume" => "active",
+        "archive" => "archived",
+        _ => return Err(Error::Invalid("Choose pause, resume or archive")),
+    };
+    let rows = ledger
+        .db
+        .query(sql!(
+            "budget/schedules/change_status",
+            [Text(ledger.today()), Text(status.into()), Text(id)],
+        ))
+        .await?;
+    if rows.is_empty() {
+        return Err(Error::NotFound("No schedule available for that change"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) struct Occurrence {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub amount: i64,
+    pub due: String,
+    pub paid_on: Option<String>,
+    pub reviewed: bool,
+    pub frequency: String,
+    pub matching: Option<Arc<Rule>>,
+}
+
+pub(super) struct Window {
+    pub normal: (String, String),
+    pub extended: (String, String),
+}
+
+impl Window {
+    pub fn params(&self) -> [Value; 4] {
+        [
+            Text(self.extended.0.clone()),
+            Text(self.normal.0.clone()),
+            Text(self.extended.1.clone()),
+            Text(self.normal.1.clone()),
+        ]
+    }
+}
+
+pub(super) fn queries(window: &Window) -> [Statement; 2] {
+    [
+        sql!(
+            concat!(
+                sql!("budget/schedules/window"),
+                sql!("budget/schedules/periods")
+            ),
+            window.params(),
+        ),
+        // Explicit links use a 36-character UUID, a colon and the original due date.
+        // Like payments, they survive a later pause even if they were settled early.
+        sql!(
+            concat!(
+                sql!("budget/schedules/window"),
+                sql!("budget/schedules/exceptions")
+            ),
+            window.params(),
+        ),
+    ]
+}
+
+enum Mark {
+    Omit,
+    Open {
+        reviewed: bool,
+        category: Option<String>,
+    },
+}
+
+pub(super) fn occurrences(mut results: impl Iterator<Item = Vec<Row>>) -> Vec<Occurrence> {
+    let periods = results.next().unwrap();
+    let mut entries = Vec::new();
+    let mut marks = HashMap::new();
+    for mut row in results.next().unwrap() {
+        let schedule = row.text();
+        let due = row.text();
+        let paid_on = row.optional();
+        let skipped = row.number() != 0;
+        let reviewed = row.number() != 0;
+        let linked = row.optional();
+        let category = row.optional();
+        let id = format!("{schedule}:{due}");
+        if skipped {
+            marks.insert(id, Mark::Omit);
+        } else if paid_on.is_some() || linked.is_some() {
+            marks.insert(id.clone(), Mark::Omit);
+            let name = row.text();
+            let amount = row.number();
+            let default_category = row.text();
+            let category = category.unwrap_or(default_category);
+            let frequency = row.text();
+            let matching = Matching::read(&mut row)
+                .rule(&name, amount, linked)
+                .map(Arc::new);
+            entries.push(Occurrence {
+                id,
+                due,
+                paid_on,
+                reviewed,
+                name,
+                amount,
+                category,
+                frequency,
+                matching,
+            });
+        } else if reviewed || category.is_some() {
+            marks.insert(id, Mark::Open { reviewed, category });
+        }
+    }
+
+    for mut row in periods {
+        let schedule = row.text();
+        let bill = Bill::read(&mut row);
+        let since = date(&row.text());
+        let until = row.optional().map(|day| date(&day));
+        let end = date(&row.text());
+        let cadence = Cadence::parse(&bill.frequency).expect("validated schedule frequency");
+        let matching = bill
+            .matching
+            .rule(&bill.name, bill.amount, None)
+            .map(Arc::new);
+        for day in cadence.dates(date(&bill.start), since, end) {
+            if until.is_some_and(|until| day >= until) {
+                break;
+            }
+            let due = day.to_string();
+            let id = format!("{schedule}:{due}");
+            let (reviewed, category) = match marks.remove(&id) {
+                Some(Mark::Omit) => continue,
+                Some(Mark::Open { reviewed, category }) => (reviewed, category),
+                None => (false, None),
+            };
+            entries.push(Occurrence {
+                id,
+                due,
+                reviewed,
+                paid_on: None,
+                name: bill.name.clone(),
+                amount: bill.amount,
+                category: category.unwrap_or_else(|| bill.category.clone()),
+                frequency: bill.frequency.clone(),
+                matching: matching.clone(),
+            });
+        }
+    }
+    entries
+}
