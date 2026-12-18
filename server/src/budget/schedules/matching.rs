@@ -7,7 +7,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{Error, MAX_CENTS};
 use crate::Ledger;
-use crate::store::{Row, Value, Value::Text, sql};
+use crate::store::{
+    Row, Value,
+    Value::{Integer, Null, Text},
+    sql,
+};
 
 pub(in crate::budget) const MAX_DAYS: i64 = 31;
 
@@ -179,11 +183,27 @@ pub(super) async fn change(
     Path(id): Path<String>,
     Json(matching): Json<Matching>,
 ) -> Result<StatusCode, Error> {
+    save(&ledger, id, None, Some(matching)).await
+}
+
+pub(super) async fn save(
+    ledger: &Ledger,
+    id: String,
+    amount: Option<i64>,
+    matching: Option<Matching>,
+) -> Result<StatusCode, Error> {
+    // Omitted criteria stay in place. An explicit empty rule resets the defaults.
+    let matching = matching.map(Matching::store).transpose()?;
     let rows = ledger
         .db
         .query(sql!(
             "budget/schedules/matching",
-            [matching.store()?, Text(id)]
+            [
+                amount.map_or(Null, Integer),
+                Integer(i64::from(matching.is_some())),
+                matching.unwrap_or(Null),
+                Text(id),
+            ],
         ))
         .await?;
     if rows.is_empty() {

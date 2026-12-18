@@ -417,6 +417,31 @@ async fn matching(mut ledger: Ledger) {
     let id = schedule["id"].as_str().unwrap();
     let edit = || Request::put(format!("/api/schedules/{id}/matching"));
     let status = || Request::put(format!("/api/schedules/{id}"));
+    for invalid in [
+        json!({"action":"edit","amount":0}),
+        json!({"action":"edit","amount":-1}),
+        json!({"action":"edit","amount":25.5}),
+        json!({"action":"edit","amount":9007199254740992_u64}),
+        json!({"action":"edit","amount":3100,"matching":{"amount":"range"}}),
+        json!({"action":"pause","amount":3100}),
+    ] {
+        assert!(write(&app, status(), invalid).await.is_client_error());
+    }
+    assert_eq!(water(&list(&app).await), schedule);
+    let pay = Request::put(format!("/api/schedules/{id}:2000-01-01/pay"));
+    assert_eq!(
+        write(&app, pay, json!({"paidOn":"2000-01-02"})).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        write(&app, status(), json!({"action":"edit","amount":2205})).await,
+        StatusCode::NO_CONTENT
+    );
+    let paid = project(&ledger.db, "2000-01-01", "2000-01-01").await;
+    assert_eq!(paid[0].amount, 2000);
+    let unpaid = project(&ledger.db, "2000-02-01", "2000-02-01").await;
+    assert_eq!(unpaid[0].amount, 2205);
+    assert_eq!(water(&list(&app).await)["matching"], matching);
     assert!(
         write(&app, edit(), json!({"amount":"range"}))
             .await
@@ -427,6 +452,12 @@ async fn matching(mut ledger: Ledger) {
         write(&app, status(), json!({"action":"pause"})).await,
         StatusCode::NO_CONTENT
     );
+    let update = json!({"action":"edit","amount":3025,"matching":{"days":2}});
+    assert_eq!(write(&app, status(), update).await, StatusCode::NO_CONTENT);
+    let paused = list(&app).await;
+    assert_eq!(water(&paused)["amount"], 3025);
+    assert_eq!(water(&paused)["matching"], json!({"days":2}));
+    assert_eq!(water(&paused)["status"], "paused");
     assert_eq!(
         write(&app, edit(), json!({"days":0,"pattern":"  "})).await,
         StatusCode::NO_CONTENT
@@ -439,6 +470,11 @@ async fn matching(mut ledger: Ledger) {
         StatusCode::NO_CONTENT
     );
     assert_eq!(write(&app, edit(), matching).await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        write(&app, status(), json!({"action":"edit","amount":2500})).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(water(&list(&app).await)["amount"], 3025);
     assert!(water(&list(&app).await).get("matching").is_none());
 }
 

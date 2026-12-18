@@ -43,6 +43,8 @@ fn sqlite_consolidates_months_without_losing_payment_or_group_links() -> Result<
             row.get::<_, i64>(3)?,
             row.get::<_, String>(4)?,
             row.get::<_, String>(5)?,
+            row.get::<_, i64>(6)?,
+            row.get::<_, i64>(7)?,
         ))
     })?;
     assert_eq!(
@@ -53,7 +55,9 @@ fn sqlite_consolidates_months_without_losing_payment_or_group_links() -> Result<
             "Pass".into(),
             1,
             "2024-03-01".into(),
-            "Ticket".into()
+            "Ticket".into(),
+            3200,
+            3200
         )
     );
     Ok(())
@@ -117,6 +121,8 @@ async fn postgres_upgrades_a_partial_ledger_and_rejects_drift() -> Result<(), Op
             Integer(1),
             Text("2024-03-01".into()),
             Text("Ticket".into()),
+            Integer(3200),
+            Integer(3200),
         ]]]
     );
     let rows = db

@@ -9,7 +9,7 @@
        (substr(b.bill,38) BETWEEN first_day AND last_day OR t.posted BETWEEN first_day AND last_day)
 )
 SELECT x.schedule,x.due,o.paid_on,coalesce(o.skipped,0),coalesce(o.reviewed,0),b.item,o.category,
-       s.name,s.amount,s.category,s.frequency,
+       s.name,coalesce(o.paid_amount,b.scheduled_amount,s.amount),s.category,s.frequency,
        CASE WHEN b.item IS NULL THEN s.matching ELSE b.matching END
 FROM exceptions x JOIN schedules s ON s.id=x.schedule
 LEFT JOIN schedule_occurrences o ON o.schedule=x.schedule AND o.due=x.due

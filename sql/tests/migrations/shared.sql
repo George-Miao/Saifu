@@ -1,4 +1,6 @@
-SELECT c.limit_cents, g.unassigned, e.name, e.reviewed, p.paid_on, skipped.name
+SELECT c.limit_cents, g.unassigned, e.name, e.reviewed, p.paid_on, skipped.name,
+       (SELECT paid_amount FROM schedule_occurrences WHERE due='2024-01-01'),
+       (SELECT scheduled_amount FROM bill_links WHERE item='fare')
 FROM category_catalog c
 JOIN category_group_members m ON m.category = c.name
 JOIN category_groups g ON g.id = m.group_id

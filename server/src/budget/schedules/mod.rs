@@ -127,10 +127,15 @@ pub(crate) fn seed(value: serde_json::Value, today: &str) -> Option<Vec<Statemen
     writes(serde_json::from_value(value).ok()?, today.to_owned(), false).ok()
 }
 
-fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Error> {
-    if !(1..=MAX_CENTS).contains(&bill.amount) {
+fn validate_amount(amount: i64) -> Result<(), Error> {
+    if !(1..=MAX_CENTS).contains(&amount) {
         return Err(Error::Invalid("Use a positive amount in whole cents"));
     }
+    Ok(())
+}
+
+fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Error> {
+    validate_amount(bill.amount)?;
     validate_date(&bill.start)?;
     if Cadence::parse(&bill.frequency).is_none() {
         return Err(Error::Invalid("Choose a valid bill frequency"));
@@ -158,9 +163,15 @@ fn writes(bill: Bill, today: String, replace: bool) -> Result<Vec<Statement>, Er
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Change {
-    action: String,
+#[serde(deny_unknown_fields, tag = "action", rename_all = "lowercase")]
+enum Change {
+    Pause {},
+    Resume {},
+    Archive {},
+    Edit {
+        amount: i64,
+        matching: Option<Matching>,
+    },
 }
 
 async fn change(
@@ -168,11 +179,14 @@ async fn change(
     Path(id): Path<String>,
     Json(change): Json<Change>,
 ) -> Result<StatusCode, Error> {
-    let status = match change.action.as_str() {
-        "pause" => "paused",
-        "resume" => "active",
-        "archive" => "archived",
-        _ => return Err(Error::Invalid("Choose pause, resume or archive")),
+    let status = match change {
+        Change::Pause {} => "paused",
+        Change::Resume {} => "active",
+        Change::Archive {} => "archived",
+        Change::Edit { amount, matching } => {
+            validate_amount(amount)?;
+            return matching::save(&ledger, id, Some(amount), matching).await;
+        }
     };
     let rows = ledger
         .db

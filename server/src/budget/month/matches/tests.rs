@@ -314,9 +314,18 @@ async fn names_and_links(app: &Router, db: &Store) {
 
     // A later rule edit does not revoke a choice. A corrected charge can make
     // that choice ineligible, but cannot move it to the other debit.
-    save(app, edit(), json!({})).await;
+    save(
+        app,
+        Request::put(format!("/api/schedules/{id}")),
+        json!({"action":"edit","amount":7100,"matching":{}}),
+    )
+    .await;
     let linked = snapshot(app, "2011-04").await;
     assert_eq!(entry(&linked, "extra")["bank"]["matched"]["id"], occurrence);
+    assert_eq!(entry(&linked, "extra")["amount"], 7000);
+    assert!(entry(&linked, "higher")["bank"]["matched"].is_null());
+    let next = snapshot(app, "2012-04").await;
+    assert_eq!(entry(&next, &format!("{id}:2012-04-01"))["amount"], 7100);
     assert!(entry(&linked, "same")["bank"]["matched"].is_null());
     db.query(sql!("tests/matches/correct", [])).await.unwrap();
     let corrected = snapshot(app, "2011-04").await;

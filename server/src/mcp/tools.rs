@@ -85,6 +85,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         "name":{"type":"string","enum":["exact","partial","any"]},
         "pattern":{"type":"string","description":"Defaults to the bill name; omit for any name"}
     });
+    let criteria = json!({"type":"object","properties":matching,"additionalProperties":false});
     let token = json!({"token":{"type":"string","writeOnly":true,"description":"Single-use SimpleFIN setup token"}});
     let accounts = json!({
         "accounts":{
@@ -224,16 +225,19 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             json!({
                 "name":text,"amount":amount,"category":text,"start":date,"emoji":emoji,
                 "frequency":{"type":"string","enum":["weekly","biweekly","monthly","quarterly","yearly"]},
-                "matching":{"type":"object","properties":matching,"additionalProperties":false}
+                "matching":criteria
             }),
         ),
         tool(
             "change_schedule",
             Method::PUT,
             "/api/schedules/{id}",
-            "Pause, resume or archive a recurring series using its schedule ID.",
+            "Pause, resume, archive or edit a recurring series by schedule ID. Edit requires the expected amount in cents and optionally replaces matching criteria. Recorded payments and confirmed links keep their original amounts.",
             &["action"],
-            json!({"action":{"type":"string","enum":["pause","resume","archive"]}}),
+            json!({
+                "action":{"type":"string","enum":["pause","resume","archive","edit"]},
+                "amount":amount,"matching":criteria
+            }),
         ),
         tool(
             "set_schedule_matching",
