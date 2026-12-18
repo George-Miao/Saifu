@@ -69,6 +69,14 @@ export const CollapsedGroups: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Collapse Home' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Collapse Leisure' }))
+
+    const title = canvas.getByTitle('Home')
+    await title.ownerDocument.fonts.ready
+    // Firefox can ellipsize a fractional overflow that scrollWidth rounds away.
+    const text = title.ownerDocument.createRange()
+    text.selectNodeContents(title)
+    const overflow = text.getBoundingClientRect().width - title.getBoundingClientRect().width
+    await expect(overflow).toBeLessThan(0.1)
   },
 }
 export const MatchInCollapsedGroup: StoryObj = {

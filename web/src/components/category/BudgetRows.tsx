@@ -68,8 +68,7 @@ function BudgetControls({
   return (
     <>
       <span className={s.amounts} title={detail}>
-        {money(spent)}
-        {reserved > 0 && ` + ${money(reserved)}`} /{' '}
+        {money(spent + reserved)} /{' '}
         {hidden ? (
           <span className={s.amount}>{formatted}</span>
         ) : group ? (
@@ -214,18 +213,20 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
               {item.members?.length ?? item.emoji}
             </span>
           )}
-          <span className={s.name} title={name}>
-            {name}
+          <span className={s.identity}>
+            <span className={s.name} title={name}>
+              {name}
+            </span>
+            {item.members && !search && <span className={s.count}>{item.members.length}</span>}
           </span>
-          {item.members && !search && <span className={s.count}>{item.members.length}</span>}
+          {!!item.group?.unassigned && (
+            <span className={s.unassigned}>{money(item.group.unassigned)} unassigned</span>
+          )}
         </button>
         {item.key ? (
           <BudgetControls item={item} ceiling={ceiling} {...controls} />
         ) : (
           <span className={s.amounts}>{money(item.spent)} spent</span>
-        )}
-        {!!item.group?.unassigned && (
-          <span className={s.unassigned}>{money(item.group.unassigned)} unassigned</span>
         )}
       </div>
     )
@@ -247,6 +248,7 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
         {visible.map((item) => (
           <div
             className={s.branch}
+            data-group={!!item.group || undefined}
             key={item.id}
             style={{ '--color': item.color } as CSSProperties}
           >
