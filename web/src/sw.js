@@ -1,5 +1,5 @@
-import logo from './logo.svg?inline'
-import { pages } from './routes'
+import logo from '@/assets/logo.svg?inline'
+import { pages } from '@/utils/routes'
 
 // Control the first visit too, without forcing an update over an open session.
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))

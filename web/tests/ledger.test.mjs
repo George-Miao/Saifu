@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sortTransactions, summarize } from '../src/ledger.ts'
+import { sortTransactions, summarize } from '../src/utils/ledger.ts'
 
 const rent = {
   id: '1',

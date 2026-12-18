@@ -9,8 +9,8 @@ import {
   pace,
   spendingRows,
   yearlyMetrics,
-} from '../src/categories.ts'
-import { summarize } from '../src/ledger.ts'
+} from '../src/utils/categories.ts'
+import { summarize } from '../src/utils/ledger.ts'
 
 test('overrides use the exact ledger key, not the inferred label or an inherited property', () => {
   const emojis = { Groceries: '🥑', Market: '🍎' }
