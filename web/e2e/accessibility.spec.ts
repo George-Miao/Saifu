@@ -54,6 +54,41 @@ for (const [path, title] of [
   })
 }
 
+test('deleting a category preserves the draft on cancel and moves spending without its budget', async ({
+  page,
+  request,
+}) => {
+  await addPurchase(request)
+  await expect(
+    await request.put('/api/categories', { data: { name: 'Travel', limit: 5000 } }),
+  ).toBeOK()
+  await page.goto('/categories?category=Transit')
+  await page.getByRole('button', { name: /^Edit category: .*Transit/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit category' })
+  const remove = editor.getByRole('button', { name: 'Delete category' })
+  const confirmation = page.getByRole('dialog', { name: 'Delete Transit?' })
+  const cancel = confirmation.getByRole('button', { name: 'Cancel' })
+  await editor.getByLabel('Category name').fill('Buses')
+  await remove.press('Enter')
+  await expect(cancel).toBeFocused()
+  await cancel.press('Enter')
+  await expect(editor.getByLabel('Category name')).toHaveValue('Buses')
+  await remove.click()
+  await audit(page)
+  const destination = confirmation.getByRole('combobox')
+  await expect(destination).toContainText('Uncategorized')
+  await destination.click()
+  await expect(page.getByRole('option', { name: 'Transit' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Travel' }).click()
+  await confirmation.getByRole('button', { name: 'Delete category' }).click()
+  await expect(page).toHaveURL(/\/categories$/)
+  await expect(page.getByRole('button', { name: 'Transit', exact: true })).toHaveCount(0)
+  await expect(page.getByText('$44.50 left')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Travel', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Transaction details: Bus pass' })).toBeVisible()
+})
+
 test('recategorizing is saved independently of the optional exact rule', async ({
   page,
   request,
@@ -172,6 +207,32 @@ test.describe('phone in dark mode', () => {
     await dining.getByRole('button', { name: 'Close' }).tap()
     await expect(page).toHaveURL(/\/categories$/)
     await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+  })
+
+  test('deleting the last category closes the drawer and keeps purchases uncategorized', async ({
+    page,
+    request,
+  }) => {
+    await addPurchase(request)
+    await expect(
+      await request.post('/api/category-groups', {
+        data: { name: 'Travel', categories: ['Transit'], unassigned: 1500 },
+      }),
+    ).toBeOK()
+    await page.goto('/categories?category=Transit')
+    await page.getByRole('button', { name: /^Edit category: .*Transit/ }).tap()
+    await page.getByRole('button', { name: 'Delete category' }).tap()
+    const confirmation = page.getByRole('dialog', { name: 'Delete Transit?' })
+    await expect(confirmation).toContainText('dissolves the Travel group')
+    await expect(confirmation.getByRole('combobox')).toContainText('Uncategorized')
+    await audit(page)
+    await confirmation.getByRole('button', { name: 'Delete category' }).tap()
+    await expect(page).toHaveURL(/\/categories$/)
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Uncategorized', exact: true }).tap()
+    const drawer = page.getByRole('dialog', { name: /Uncategorized/ })
+    await expect(drawer.getByRole('button', { name: 'Transaction details: Bus pass' })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /^Edit category/ })).toHaveCount(0)
   })
 
   test('category transactions open in a named drawer and do not overflow the screen', async ({

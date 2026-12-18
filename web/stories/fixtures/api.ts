@@ -136,7 +136,8 @@ export function createApi(scenario: Scenario) {
       for (const [previous, name] of renames) {
         for (const [date, amounts] of Object.entries(data)) {
           if (!Object.hasOwn(amounts, previous)) continue
-          data[date] = { ...amounts, [name]: amounts[previous] }
+          const existing = Object.hasOwn(amounts, name) ? amounts[name] : 0
+          data[date] = { ...amounts, [name]: existing + amounts[previous] }
           delete data[date][previous]
         }
       }
@@ -145,10 +146,26 @@ export function createApi(scenario: Scenario) {
     }
     if (pathname === '/api/categories') {
       const edit = await request.json()
-      saveCategory(current, edit)
-      if (edit.previous && edit.previous !== edit.name) {
-        renames.push([edit.previous, edit.name])
-        for (const month of months.values()) renameEntries(month, edit.previous, edit.name)
+      const removing = method === 'DELETE'
+      const previous = removing ? edit.name : edit.previous
+      const next = removing ? edit.replacement : edit.name
+      if (removing) {
+        if (
+          !Object.hasOwn(current.catalog, previous) ||
+          (next && !Object.hasOwn(current.catalog, next))
+        ) return error(404)
+        if (previous === next) return error(422)
+        delete current.catalog[previous]
+        current.categories = current.categories.filter((c) => c.name !== previous)
+        current.groups = current.groups?.filter((group) => {
+          group.categories = group.categories.filter((key) => key !== previous)
+          return group.categories.length > 0
+        })
+      } else saveCategory(current, edit)
+      if (previous && previous !== next) {
+        renames.push([previous, next])
+        for (const month of months.values()) renameEntries(month, previous, next)
+        recurrings.reassign(previous, next)
       }
       return ok()
     }
@@ -191,7 +208,7 @@ export function createApi(scenario: Scenario) {
       return error(404)
     }
     if (pathname.startsWith('/api/banks/rules') || pathname.startsWith('/api/schedules'))
-      return recurrings(request)
+      return recurrings.handle(request)
     if (pathname.startsWith('/api/banks') || pathname === '/api/settings/mcp')
       return accounts(request)
     return error(404)

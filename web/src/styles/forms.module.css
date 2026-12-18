@@ -18,17 +18,17 @@
   letter-spacing: -0.045em;
   text-wrap: pretty;
 }
-.transactionTitle .title,
+.actionTitle .title,
 .facts .original {
   -webkit-user-select: text;
   user-select: text;
   cursor: text;
   white-space: pre-wrap;
 }
-.transactionTitle:has(> button) .title {
+.actionTitle:has(> button) .title {
   margin-right: 86px;
 }
-.transactionTitle .title ::selection,
+.actionTitle .title ::selection,
 .facts .original ::selection {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
@@ -155,7 +155,7 @@
   font: inherit;
 }
 .popup .close,
-.popup .transactionTitle > button {
+.popup .actionTitle > button {
   position: absolute;
   top: var(--top, var(--pad));
   right: var(--pad);
@@ -166,15 +166,44 @@
   background: var(--bg);
   color: var(--muted);
 }
-.popup .transactionTitle > button {
+.popup .actionTitle > button {
   right: calc(var(--pad) + 42px);
   background: var(--soft);
   color: var(--accent);
 }
-.popup .transactionTitle > button:hover,
+.popup .actionTitle > button:hover,
 .popup .close:hover {
   background: var(--accent);
   color: var(--panel);
+}
+.popup .actionTitle > button[data-tone='danger'] {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 9%, var(--panel));
+  animation: enter 180ms var(--ease);
+}
+.popup .actionTitle > button[data-tone='danger']:enabled:hover {
+  background: color-mix(in srgb, var(--error) 17%, var(--panel));
+}
+.confirmActions {
+  display: flex;
+  gap: 8px;
+}
+.consequence {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.confirmActions button {
+  flex: 1;
+}
+.confirmActions .danger {
+  background: var(--error);
+  color: var(--panel);
+  padding: 12px;
+  font-weight: 700;
+  border-radius: 12px;
+}
+.confirmActions .danger:enabled:hover {
+  background: color-mix(in srgb, var(--error) 90%, var(--ink));
 }
 .popup .close svg {
   transition: rotate 200ms var(--ease);

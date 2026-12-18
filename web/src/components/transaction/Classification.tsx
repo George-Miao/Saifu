@@ -180,7 +180,7 @@ export function Classification({
 
   return (
     <Modal state={modal} busy={saving}>
-      <div className={s.transactionTitle}>
+      <div className={s.actionTitle}>
         <Modal.Title className={s.title}>{bank?.nickname ?? source}</Modal.Title>
         {canCreateRule && (
           <IconButton

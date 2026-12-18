@@ -345,6 +345,53 @@ async fn payment_contract(app: Router) {
         snapshot(&app, "2024-05").await["entries"][0]["category"],
         "Trips"
     );
+
+    // Moving then clearing categories must not erase payments or accidentally
+    // turn the May override into an inherited Home allocation.
+    save(
+        &app,
+        Request::put("/api/categories"),
+        json!({"name":"Bus / Rail","limit":4600}),
+    )
+    .await;
+    for (name, replacement) in [("Trips", "Bus / Rail"), ("Bus / Rail", "")] {
+        save(
+            &app,
+            Request::delete("/api/categories"),
+            json!({"name":name,"replacement":replacement}),
+        )
+        .await;
+        let due = snapshot(&app, "2024-02").await;
+        assert!(due["catalog"].get(name).is_none());
+        assert!(due["catalog"].get("").is_none());
+        if !replacement.is_empty() {
+            assert_eq!(
+                due["categories"][0],
+                json!({"name":"Bus / Rail","limit":4600})
+            );
+        }
+        let expense = &due["entries"][0];
+        assert_eq!(expense["category"], replacement);
+        assert_eq!(expense["dueDate"], "2024-02-29");
+        assert_eq!(expense["date"], "2024-03-02");
+        assert_eq!(snapshot(&app, "2024-03").await["entries"][0], *expense);
+        assert_eq!(
+            snapshot(&app, "2024-05").await["entries"][0]["category"],
+            replacement
+        );
+        assert_eq!(
+            snapshot(&app, "2024-06").await["entries"][0]["category"],
+            "Home"
+        );
+        let future = snapshot(&app, "2027-11").await;
+        let pass = future["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "Pass")
+            .unwrap();
+        assert_eq!(pass["category"], replacement);
+    }
 }
 
 #[compio::test]

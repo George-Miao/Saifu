@@ -55,6 +55,7 @@ async fn contract(db: Store) {
         ("unassigned", json!(0.5)),
         ("unassigned", json!(9007199254740992_u64)),
         ("categories", json!([])),
+        ("categories", json!([""])),
         ("categories", json!([" Transit "])),
         ("categories", json!(["Transit", "Transit"])),
         ("categories", json!(["Transit", "Unknown"])),
@@ -127,4 +128,54 @@ async fn contract(db: Store) {
     )
     .await;
     assert_eq!(snapshot(&app, JAN).await["groups"][1]["unassigned"], 0);
+
+    let delete = || Request::delete("/api/categories");
+    let before = snapshot(&app, JAN).await;
+    for data in [
+        json!({"name":"Commute"}),
+        json!({"name":"","replacement":"Rent"}),
+        json!({"name":"Commute","replacement":" Commute "}),
+        json!({"name":"Commute","replacement":" "}),
+        json!({"name":"Commute","replacement":"Missing"}),
+        json!({"name":"Missing","replacement":"Rent"}),
+        json!({"name":"Rent","replacement":"Missing"}),
+    ] {
+        assert!(
+            request(&app, delete(), data)
+                .await
+                .status()
+                .is_client_error()
+        );
+        assert_eq!(snapshot(&app, JAN).await, before);
+    }
+
+    save(
+        &app,
+        delete(),
+        json!({"name":"Commute","replacement":"Rent"}),
+    )
+    .await;
+    let moved = snapshot(&app, JAN).await;
+    assert_eq!(moved["entries"][0]["category"], "Rent");
+    assert_eq!(moved["groups"][0], before["groups"][0]);
+    assert_eq!(moved["groups"][1]["categories"], json!(["Fuel", "Parking"]));
+    assert_eq!(moved["categories"], json!([]));
+
+    save(&app, delete(), json!({"name":"Rent","replacement":""})).await;
+    let cleared = snapshot(&app, JAN).await;
+    assert_eq!(cleared["groups"], json!([moved["groups"][1]]));
+    assert_eq!(cleared["entries"][0]["category"], "");
+    // The empty group must not keep its name reserved.
+    save(
+        &app,
+        Request::post("/api/categories"),
+        json!({"name":"Garden","limit":750}),
+    )
+    .await;
+    save(
+        &app,
+        Request::post(GROUPS),
+        json!({"name":"Home","categories":["Garden"]}),
+    )
+    .await;
 }

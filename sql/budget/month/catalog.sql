@@ -1,1 +1,1 @@
-SELECT name, emoji FROM category_catalog;
+SELECT name, emoji FROM category_catalog WHERE name<>'';

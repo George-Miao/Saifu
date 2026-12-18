@@ -163,7 +163,7 @@ export function Monthly({
         <RuleOffer catalog={month.catalog} />
       </Toast.Provider>
       {editor === 'budget' ? (
-        <CategoryDialog month={month} close={closeEditor} saved={savedEditor} />
+        <CategoryDialog month={month} close={closeEditor} saved={savedEditor} deleted={savedEditor} />
       ) : (
         editor && (
           <Editor

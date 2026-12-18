@@ -142,6 +142,14 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             json!({"name":text,"previous":text,"emoji":emoji,"limit":limit}),
         ),
         tool(
+            "delete_category",
+            Method::DELETE,
+            "/api/categories",
+            "Delete a category and its budget. Move all transactions, rules and bills to an existing replacement, or use an empty string for Uncategorized. Removes the group and its unassigned budget if this is its last member.",
+            &["name", "replacement"],
+            json!({"name":text,"replacement":text}),
+        ),
+        tool(
             "create_group",
             Method::POST,
             "/api/category-groups",
@@ -463,14 +471,15 @@ impl Tool {
         } else {
             request = request.uri(self.path);
         }
-        let body = if self.method == Method::GET || self.method == Method::DELETE {
-            Body::empty()
-        } else {
-            request = request.header(header::CONTENT_TYPE, "application/json");
-            // The web selection endpoint takes an account ID map as its entire body.
-            let body = args.remove("accounts").unwrap_or(Value::Object(args));
-            Body::from(serde_json::to_vec(&body).expect("JSON arguments"))
-        };
+        let body =
+            if self.method == Method::GET || (self.method == Method::DELETE && args.is_empty()) {
+                Body::empty()
+            } else {
+                request = request.header(header::CONTENT_TYPE, "application/json");
+                // The web selection endpoint takes an account ID map as its entire body.
+                let body = args.remove("accounts").unwrap_or(Value::Object(args));
+                Body::from(serde_json::to_vec(&body).expect("JSON arguments"))
+            };
         request.body(body).map_err(|_| "Invalid tool parameters")
     }
 }

@@ -78,6 +78,35 @@ export const EditCategory: StoryObj = {
   ...view(categoryHref('Dining')),
   play: open('Edit category'),
 }
+
+function deletion(destination?: string, fault?: 'loading' | 'offline' | number): StoryObj {
+  return {
+    ...view(categoryHref('Dining'), fault ? { faults: { 'DELETE /api/categories': fault } } : {}),
+    play: open('Edit category', async (dialog, user) => {
+      const remove = dialog.getByRole('button', { name: 'Delete category' })
+      const body = within(remove.ownerDocument.body)
+      await user.click(remove)
+      const confirm = within(await body.findByRole('dialog', { name: 'Delete Dining?' }))
+      if (destination) {
+        await user.click(confirm.getByRole('combobox'))
+        await user.click(await body.findByRole('option', { name: destination }))
+      }
+      if (fault) {
+        await user.click(confirm.getByRole('button', { name: 'Delete category' }))
+        if (fault === 'loading') await confirm.findByRole('button', { name: 'Deleting...' })
+        else await confirm.findByRole('alert')
+      }
+    }),
+  }
+}
+
+export const DeleteCategory: StoryObj = { ...deletion() }
+export const ReassignTransactions: StoryObj = { ...deletion('Groceries') }
+export const Deleting: StoryObj = { ...deletion('Groceries', 'loading') }
+export const DestinationRemoved: StoryObj = { ...deletion('Groceries', 404) }
+export const DeleteUnconfirmed: StoryObj = { ...deletion(undefined, 'offline') }
+export const PhoneDelete: StoryObj = { ...DeleteCategory, globals: phone }
+
 export const MatchingCategories: StoryObj = {
   ...view(page),
   play: open('New category', async (dialog, user) => {

@@ -1,1 +1,1 @@
-UPDATE category_rules SET category=$1 WHERE category=$2;
+UPDATE category_rules SET category=nullif(replacement,'') FROM reassignment WHERE category=previous;

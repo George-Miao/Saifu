@@ -1,1 +1,1 @@
-UPDATE transactions SET category=$1 WHERE category=$2;
+UPDATE transactions SET category=nullif(replacement,'') FROM reassignment WHERE category=previous;

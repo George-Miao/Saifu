@@ -239,6 +239,7 @@ async fn rule_contract(db: Store) {
     history_contract(&ledger.db, &app).await;
     edit_contract(&ledger, &app).await;
     all_months(&ledger.db, &app).await;
+    delete_category(&ledger, &app).await;
 }
 
 async fn edit_contract(ledger: &Ledger, app: &Router) {
@@ -566,6 +567,54 @@ async fn history_contract(db: &Store, app: &Router) {
     for name in ["Aster Bill", "Aster Move", "Aster Hold", "Aster Credit"] {
         assert_eq!(entry(&month, name)["category"], "", "{name}");
         assert_eq!(entry(&month, name)["bank"]["byRule"], false, "{name}");
+    }
+}
+
+async fn delete_category(ledger: &Ledger, app: &Router) {
+    let rule = json!({"merchant":"Bakery stop","exact":true,"kind":"expense","category":"Treats","nickname":"Bakery"});
+    save(app, Request::post(RULES), rule).await;
+    import(ledger, &[("first-stop", "Bakery stop", -900)]).await;
+    save(
+        app,
+        Request::put("/api/categories"),
+        json!({"name":"Cafes"}),
+    )
+    .await;
+    for (name, replacement, id, amount) in [
+        ("Treats", "Cafes", "second-stop", -950),
+        ("Cafes", "", "third-stop", -990),
+    ] {
+        save(
+            app,
+            Request::delete("/api/categories"),
+            json!({"name":name,"replacement":replacement}),
+        )
+        .await;
+        let listing = read(app, Request::get(RULES), Value::Null).await;
+        let choices = listing["categories"].as_array().unwrap();
+        assert!(!choices.iter().any(|c| c == name || c == ""));
+        let saved = listing["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["merchant"] == "Bakery stop")
+            .unwrap();
+        assert_eq!(saved["category"].as_str().unwrap_or_default(), replacement);
+        assert_eq!(saved["nickname"], "Bakery");
+
+        import(ledger, &[(id, "Bakery stop", amount)]).await;
+        let month = read(app, Request::get(MONTH), Value::Null).await;
+        let purchases: Vec<_> = month["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["name"] == "Bakery stop")
+            .collect();
+        assert_eq!(purchases.len(), if replacement.is_empty() { 3 } else { 2 });
+        for purchase in purchases {
+            assert_eq!(purchase["category"], replacement);
+            assert_eq!(purchase["bank"]["byRule"], true);
+        }
     }
 }
 

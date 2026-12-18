@@ -311,4 +311,18 @@ async fn only_explicit_tool_requests_can_change_a_ledger() {
         .unwrap();
     assert_eq!(food["category"], "Groceries");
     assert_eq!(food["bank"]["byRule"], true);
+
+    let remove = json!({"name":"Groceries","replacement":"Food"});
+    let result = call(&app, &token, "delete_category", remove).await;
+    assert_eq!(result["result"]["isError"], false);
+    let moved = response(send(&api, month(), Value::Null).await).await;
+    assert_eq!(moved["catalog"], after["catalog"]);
+    let food = moved["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "food")
+        .unwrap();
+    assert_eq!(food["category"], "Food");
+    assert_eq!(food["bank"]["byRule"], true);
 }

@@ -1,1 +1,1 @@
-UPDATE schedules SET category=$1 WHERE category=$2;
+UPDATE schedules SET category=replacement FROM reassignment WHERE category=previous;

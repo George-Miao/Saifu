@@ -1,1 +1,1 @@
-SELECT name FROM category_catalog ORDER BY name;
+SELECT name FROM category_catalog WHERE name<>'' ORDER BY name;

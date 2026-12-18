@@ -1,8 +1,10 @@
-import { useId, useMemo, useState, type FormEvent } from 'react'
-import { saveCategory } from '@/utils/api'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Trash2 } from 'lucide-react'
+import { api, saveCategory } from '@/utils/api'
 import { category, categoryNameError } from '@/utils/categories'
 import { CategoryName, categoryItems, EmojiPicker, readEmoji } from '@/components/category/Fields'
 import { Dropdown } from '@/components/Dropdown'
+import { IconButton } from '@/components/IconButton'
 import { cents, dollars } from '@/utils/money'
 import type { Month } from '@/utils/ledger'
 import { Modal, useModal } from '@/components/Modal'
@@ -18,10 +20,100 @@ type Props = {
   unavailable?: ReadonlyMap<string, string>
   close: () => void
   saved: (name: string, previous?: string) => void
+  deleted?: (name: string) => void
 }
 
-export function CategoryDialog({ month, draft = 'budget', pick, unavailable, close, saved }: Props) {
+function ConfirmDelete({
+  month,
+  name,
+  close,
+  deleted,
+}: Pick<Props, 'month' | 'close'> & { name: string; deleted: () => void }) {
   const modal = useModal(close)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const [replacement, setReplacement] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const choices = useMemo(
+    () =>
+      categoryItems(month.catalog, ['', ...Object.keys(month.catalog).filter((key) => key !== name)]),
+    [month.catalog, name],
+  )
+  const group = month.groups?.find((g) => g.categories.length === 1 && g.categories[0] === name)
+
+  async function remove() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await api('/api/categories', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, replacement }),
+      })
+      if (!response.ok) {
+        setError(
+          response.status === 404
+            ? 'A category no longer exists. Refresh your categories.'
+            : 'Could not delete this category. Try again.',
+        )
+        return
+      }
+    } catch {
+      setError('Could not confirm deletion. Check your categories before trying again.')
+      return
+    } finally {
+      setBusy(false)
+    }
+    modal.dismiss()
+    deleted()
+  }
+
+  return (
+    <Modal state={modal} busy={busy} initialFocus={cancel}>
+      <Modal.Title className={s.title}>Delete {name}?</Modal.Title>
+      <fieldset disabled={busy}>
+        <Dropdown
+          label="Move transactions, bills and rules to"
+          items={choices}
+          value={replacement}
+          onChange={(value) => {
+            setReplacement(value)
+            setError('')
+          }}
+        />
+        <Modal.Description className={`${s.note} ${s.consequence}`}>
+          The category budget will be removed, not transferred.
+          {group && ` This also dissolves the ${group.name} group and removes its unassigned budget.`}
+        </Modal.Description>
+        {error && (
+          <p role="alert" className={s.error}>
+            {error}
+          </p>
+        )}
+        <div className={s.confirmActions}>
+          <button type="button" ref={cancel} className={s.secondary} onClick={() => modal.dismiss()}>
+            Cancel
+          </button>
+          <button type="button" className={s.danger} onClick={remove}>
+            {busy ? 'Deleting...' : 'Delete category'}
+          </button>
+        </div>
+      </fieldset>
+    </Modal>
+  )
+}
+
+export function CategoryDialog({
+  month,
+  draft = 'budget',
+  pick,
+  unavailable,
+  close,
+  saved,
+  deleted,
+}: Props) {
+  const modal = useModal(close)
+  const [confirming, setConfirming] = useState(false)
   const choose = draft === 'budget'
   const [previous, setPrevious] = useState(!choose && draft.existing ? draft.name : '')
   const [name, setName] = useState(choose ? '' : draft.name)
@@ -79,9 +171,20 @@ export function CategoryDialog({ month, draft = 'budget', pick, unavailable, clo
 
   return (
     <Modal state={modal} busy={busy}>
-      <Modal.Title className={s.title}>
-        {previous ? 'Edit category' : choose ? 'Set budget' : 'New category'}
-      </Modal.Title>
+      <div className={s.actionTitle}>
+        <Modal.Title className={s.title}>
+          {previous ? 'Edit category' : choose ? 'Set budget' : 'New category'}
+        </Modal.Title>
+        {previous && deleted && (
+          <IconButton
+            icon={Trash2}
+            label="Delete category"
+            tone="danger"
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+          />
+        )}
+      </div>
       <form noValidate onSubmit={submit} onChange={() => setError(null)}>
         <fieldset disabled={busy}>
           {choices.length > 1 && (
@@ -126,6 +229,14 @@ export function CategoryDialog({ month, draft = 'budget', pick, unavailable, clo
           </button>
         </fieldset>
       </form>
+      {confirming && deleted && (
+        <ConfirmDelete
+          name={previous}
+          month={month}
+          close={() => setConfirming(false)}
+          deleted={() => modal.dismiss(() => deleted(previous))}
+        />
+      )}
     </Modal>
   )
 }

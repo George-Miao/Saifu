@@ -28,6 +28,13 @@ pub(super) struct Edit {
     limit: Option<i64>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Removal {
+    name: String,
+    replacement: String,
+}
+
 fn icon(emoji: Option<&Emoji>) -> Value {
     emoji.map_or(Null, |e| Text(e.as_str().into()))
 }
@@ -84,16 +91,56 @@ pub(super) async fn save(
     }
 }
 
+// Bank transactions, schedules and rules store category names without a foreign key.
+macro_rules! reassign {
+    ($scope:literal, $old:expr, $next:expr $(, $extra:literal)* $(,)?) => {
+        [
+            concat!(sql!($scope), sql!("budget/catalog/rename_transactions")),
+            concat!(sql!($scope), sql!("budget/catalog/rename_schedules")),
+            concat!(sql!($scope), sql!("budget/catalog/rename_rules")),
+            $(concat!(sql!($scope), sql!($extra)),)*
+        ]
+        .map(|query| sql!(query, [Text($old.clone()), Text($next.clone())]))
+    };
+}
+
 fn rename(writes: &mut Vec<Statement>, old: String, next: String, emoji: Value) {
-    let change = |query| sql!(query, [Text(next.clone()), Text(old.clone())]);
     // Manual entries, group members and occurrence overrides follow the catalog foreign key.
-    writes.extend([
-        sql!(
-            "budget/catalog/rename",
-            [Text(next.clone()), emoji, Text(old.clone())],
-        ),
-        change(sql!("budget/catalog/rename_transactions")),
-        change(sql!("budget/catalog/rename_schedules")),
-        change(sql!("budget/catalog/rename_rules")),
-    ]);
+    writes.push(sql!(
+        "budget/catalog/rename",
+        [Text(next.clone()), emoji, Text(old.clone())],
+    ));
+    writes.extend(reassign!("budget/catalog/renamed", old, next));
+}
+
+pub(super) async fn remove(
+    State(ledger): State<Ledger>,
+    Json(removal): Json<Removal>,
+) -> Result<StatusCode, Error> {
+    let old = name(&removal.name)?;
+    let next = if removal.replacement.is_empty() {
+        String::new()
+    } else {
+        name(&removal.replacement)?
+    };
+    if old == next {
+        return Err(Error::Invalid("Choose a different category"));
+    }
+
+    // A stale source or destination must leave every allocation and group intact.
+    let writes = reassign!(
+        "budget/catalog/reassignment",
+        old,
+        next,
+        "budget/catalog/move_entries",
+        "budget/catalog/move_occurrences",
+        "budget/catalog/dissolve",
+        "budget/catalog/ungroup",
+        "budget/catalog/remove",
+    );
+    let results = ledger.db.run(writes.into()).await?;
+    if results.last().is_none_or(Vec::is_empty) {
+        return Err(Error::NotFound("Category or replacement not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

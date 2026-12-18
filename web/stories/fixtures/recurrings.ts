@@ -177,7 +177,7 @@ function occurrences(month: string, schedule: Schedule, since: string): Entry[] 
 function scheduleApi(month: Month, scenario: ScheduleScenario) {
   const schedules = scenario === 'empty' || scenario === 'suggestions' ? [] : confirmed()
   const candidates =
-    scenario === 'empty' || scenario === 'confirmed' ? [] : Object.values(suggestions)
+    scenario === 'empty' || scenario === 'confirmed' ? [] : structuredClone(Object.values(suggestions))
   const paused = new Map<string, Entry[]>()
   if (scenario === 'busy') {
     for (const bill of busyMonth) {
@@ -186,7 +186,15 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
     }
   }
 
-  return async (request: Request, id: string) => {
+  function reassign(previous: string, next: string) {
+    for (const item of schedules) if (item.category === previous) item.category = next
+    for (const item of candidates) if (item.category === previous) item.category = next
+    for (const items of paused.values()) {
+      for (const item of items) if (item.category === previous) item.category = next
+    }
+  }
+
+  async function handle(request: Request, id: string) {
     if (!id && request.method === 'GET') {
       return Response.json({
         schedules: schedules.sort((a, b) => a.name.localeCompare(b.name)),
@@ -237,6 +245,7 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
     }
     return saved()
   }
+  return { handle, reassign }
 }
 
 export const ruleExamples = {
@@ -337,7 +346,8 @@ function matches(rule: Rule, entry: Entry) {
 }
 
 function ruleApi(month: Month, scenario: RuleScenario) {
-  const rules: Rule[] = scenario === 'empty' ? [] : Object.values(ruleExamples).sort(priority)
+  const rules: Rule[] =
+    scenario === 'empty' ? [] : structuredClone(Object.values(ruleExamples)).sort(priority)
   let serial = 0
   let older: Entry[] | undefined
   if (scenario === 'recent') {
@@ -381,7 +391,12 @@ function ruleApi(month: Month, scenario: RuleScenario) {
     return saved()
   }
 
-  return async (request: Request, id: string, action: string) => {
+  function reassign(previous: string, next: string) {
+    for (const rule of rules) if (rule.category === previous) rule.category = next || undefined
+    if (older) for (const item of older) if (item.category === previous) item.category = next
+  }
+
+  async function handle(request: Request, id: string, action: string) {
     if (id === 'matches' && request.method === 'POST') {
       const { editing, ...draft } = await request.json()
       const ordered = [...rules.filter((item) => item.id !== editing), draft].sort(priority)
@@ -423,6 +438,7 @@ function ruleApi(month: Month, scenario: RuleScenario) {
     }
     return missing()
   }
+  return { handle, reassign }
 }
 
 export function createRecurrings(
@@ -432,10 +448,16 @@ export function createRecurrings(
 ) {
   const schedule = scheduleApi(month, schedules)
   const rule = ruleApi(month, rules)
-  return (request: Request) => {
-    const [, , area, key, id, action] = new URL(request.url).pathname.split('/')
-    if (area === 'schedules') return schedule(request, key)
-    if (area === 'banks' && key === 'rules') return rule(request, id, action)
-    return missing()
+  return {
+    handle(request: Request) {
+      const [, , area, key, id, action] = new URL(request.url).pathname.split('/')
+      if (area === 'schedules') return schedule.handle(request, key)
+      if (area === 'banks' && key === 'rules') return rule.handle(request, id, action)
+      return missing()
+    },
+    reassign(previous: string, next: string) {
+      schedule.reassign(previous, next)
+      rule.reassign(previous, next)
+    },
   }
 }

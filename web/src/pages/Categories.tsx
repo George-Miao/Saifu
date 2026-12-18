@@ -248,6 +248,21 @@ export function Categories({
     refresh()
   }
 
+  function deleted(name: string) {
+    const members = selected?.group?.categories
+    if (category !== name && !(members?.length === 1 && members[0] === name)) return saved()
+
+    function finish() {
+      navigate(paths.Categories, { replace: true, transition: false })
+      listTitle.current?.focus({ preventScroll: true })
+      saved()
+    }
+    if (compact && selected) {
+      setDraft(undefined)
+      drawer.dismiss(finish)
+    } else finish()
+  }
+
   // A month belongs to the selected category, not to its desktop or mobile presentation.
   if (picked && picked.id !== selected?.id) {
     setPicked(replacement ? { id: selected?.id, month: picked.month } : undefined)
@@ -391,6 +406,7 @@ export function Categories({
           draft={draft}
           close={() => setDraft(undefined)}
           saved={saved}
+          deleted={deleted}
         />
       )}
       {month && group && (

@@ -30,7 +30,12 @@ pub(super) fn router(ledger: Ledger) -> Router {
         .merge(groups::router())
         .merge(month::router())
         .merge(schedules::router())
-        .route("/api/categories", post(set_category).put(catalog::save))
+        .route(
+            "/api/categories",
+            post(set_category)
+                .put(catalog::save)
+                .delete(catalog::remove),
+        )
         .route("/api/entries", post(add_entry))
         .route("/api/entries/{id}/category", put(categorize))
         .route("/api/entries/{id}/review", put(review))

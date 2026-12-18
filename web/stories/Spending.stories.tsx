@@ -28,6 +28,7 @@ function Hero({ ledger, sidebar }: { ledger?: Ledger; sidebar: boolean }) {
             month={ledger.month}
             close={() => setMode('hero')}
             saved={() => setMode('app')}
+            deleted={() => setMode('app')}
           />
         )}
       </div>

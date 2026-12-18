@@ -68,7 +68,12 @@ async fn save(
     if !(0..=MAX_CENTS).contains(&edit.unassigned) {
         return Err(Error::Invalid("Invalid unassigned amount"));
     }
-    if edit.categories.is_empty() || edit.categories.iter().any(|c| c.contains('\0')) {
+    if edit.categories.is_empty()
+        || edit
+            .categories
+            .iter()
+            .any(|c| c.is_empty() || c.contains('\0'))
+    {
         return Err(Error::Invalid("Choose at least one saved category"));
     }
 
