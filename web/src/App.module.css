@@ -254,6 +254,7 @@ svg {
 }
 .month time span {
   display: block;
+  margin-inline: auto;
 }
 .tools h1 {
   position: absolute;
@@ -1025,7 +1026,7 @@ button.iconButton {
     margin-bottom: var(--gap);
     z-index: 1;
   }
-  .app .brand {
+  .app > header .brand {
     display: none;
   }
   .app nav {
@@ -1068,6 +1069,10 @@ button.iconButton {
     flex: 1;
     min-width: 0;
     line-height: 1.2;
+    container-type: inline-size;
+  }
+  .month time span {
+    font-size: clamp(12px, 13cqi, 14px);
   }
   .grid {
     grid-template-columns: minmax(0, 1fr);

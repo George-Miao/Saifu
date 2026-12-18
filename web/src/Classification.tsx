@@ -70,7 +70,7 @@ function RuleSource({ name, onSelect }: { name: string; onSelect: (merchant: str
           <Popover.Portal>
             <Popover.Positioner
               anchor={selection.anchor}
-              side="top"
+              side="bottom"
               sideOffset={8}
               className={s.selection}
             >
