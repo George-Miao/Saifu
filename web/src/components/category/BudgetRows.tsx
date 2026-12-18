@@ -74,7 +74,7 @@ function BudgetControls({
           <span className={s.amount}>{formatted}</span>
         ) : group ? (
           <button
-            aria-label={`Edit group budget: ${name}`}
+            aria-label={`${formatted}, edit group budget for ${name}`}
             title="Edit group budget"
             onClick={() => editGroup(group)}
           >
@@ -98,7 +98,7 @@ function BudgetControls({
         ) : (
           <button
             autoFocus={mode === 'returnFocus'}
-            aria-label={`Edit budget: ${item.label}`}
+            aria-label={`${formatted}, edit budget for ${name}`}
             title="Edit budget"
             onClick={() => setMode('initial')}
           >

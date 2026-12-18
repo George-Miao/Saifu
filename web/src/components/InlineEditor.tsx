@@ -47,6 +47,7 @@ export function InlineEditor({
       {...props}
       ref={start}
       role="textbox"
+      tabIndex={saving ? -1 : 0}
       inputMode={digitsOnly ? 'numeric' : undefined}
       contentEditable={saving ? false : 'plaintext-only'}
       aria-busy={saving}
