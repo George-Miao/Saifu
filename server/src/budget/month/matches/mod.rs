@@ -15,7 +15,7 @@ mod tests;
 
 #[derive(Serialize)]
 pub(super) struct Candidate {
-    id: String,
+    pub(super) id: String,
     name: String,
     date: String,
 

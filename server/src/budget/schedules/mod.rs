@@ -310,6 +310,66 @@ pub(super) fn queries(window: &Window) -> [Statement; 2] {
     ]
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Preview {
+    editing: Option<String>,
+    name: String,
+    amount: i64,
+    start: String,
+    frequency: String,
+
+    #[serde(default)]
+    matching: Matching,
+}
+
+impl Preview {
+    pub fn queries(self, today: &str) -> Result<(String, Window, [Statement; 2]), Error> {
+        validate(self.amount, &self.start, &self.frequency)?;
+        // New rules cannot include payments before their anchor's matching
+        // window. On edit, recorded payments can predate even the new anchor.
+        let first = date("0001-01-01");
+        let margin = time::Duration::days(MAX_DAYS);
+        let first = if self.editing.is_some() {
+            first
+        } else {
+            (date(&self.start) - time::Duration::days(3 * MAX_DAYS)).max(first)
+        };
+        let bounds = (first.to_string(), (date(today) + margin).to_string());
+        let id = self.editing.unwrap_or_else(|| "draft".into());
+        let params = [
+            Text(bounds.0.clone()),
+            Text(bounds.1.clone()),
+            Text(id.clone()),
+            Text(name(&self.name)?),
+            Integer(self.amount),
+            Text(self.start),
+            Text(self.frequency),
+            self.matching.store()?,
+        ];
+        let periods = sql!(
+            concat!(
+                sql!("budget/schedules/preview"),
+                sql!("budget/schedules/periods")
+            ),
+            params.clone(),
+        );
+        let exceptions = sql!(
+            concat!(
+                sql!("budget/schedules/preview"),
+                sql!("budget/schedules/exceptions")
+            ),
+            params,
+        );
+        // The draft may introduce the first custom window in the ledger.
+        let window = Window {
+            normal: bounds.clone(),
+            extended: bounds,
+        };
+        Ok((id, window, [periods, exceptions]))
+    }
+}
+
 enum Mark {
     Omit,
     Open {

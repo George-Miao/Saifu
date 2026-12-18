@@ -276,6 +276,12 @@ async fn bills(app: &Router) {
     );
 }
 
+async fn preview(app: &Router, draft: Value) -> Value {
+    let response = request(app, Request::post("/api/schedules/matches"), draft).await;
+    assert!(response.status().is_success());
+    serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap()
+}
+
 async fn names_and_links(app: &Router, db: &Store) {
     save(
         app,
@@ -297,6 +303,14 @@ async fn names_and_links(app: &Router, db: &Store) {
     }
     assert!(entry(&snapshot(app, "2011-03").await, "early")["bank"]["matched"].is_null());
 
+    let draft = json!({
+        "editing":id,"name":"Fiber 27","amount":7000,"start":"2011-04-01",
+        "frequency":"yearly","matching":{"days":0,"name":"partial"}
+    });
+    // Both charges are candidates, but neither is included until a choice is made.
+    assert_eq!(preview(app, draft.clone()).await, json!([]));
+    assert_eq!(snapshot(app, "2011-04").await, april);
+
     save(app, edit(), json!({"days":0,"name":"partial"})).await;
     let ambiguous = snapshot(app, "2011-04").await;
     for id in ["same", "extra"] {
@@ -311,6 +325,13 @@ async fn names_and_links(app: &Router, db: &Store) {
         json!({"action":"link","other":occurrence}),
     )
     .await;
+
+    let mut with_choice = draft;
+    with_choice["name"] = json!("Different merchant");
+    with_choice["amount"] = json!(9999);
+    let confirmed = preview(app, with_choice).await;
+    assert_eq!(confirmed[0]["name"], "Fiber 27 monthly");
+    assert_eq!(confirmed[0]["amount"], -7000);
 
     // A later rule edit does not revoke a choice. A corrected charge can make
     // that choice ineligible, but cannot move it to the other debit.
@@ -378,6 +399,11 @@ async fn optional_criteria(app: &Router, mut ledger: Ledger) {
     ledger.options.auto_match = false;
     let manual = budget::router(ledger.clone());
     let offered = snapshot(&manual, "2015-07").await;
+    let draft = json!({
+        "editing":id,"name":"Summer fee","amount":9000,"start":"2015-07-04",
+        "frequency":"yearly","matching":{"amount":"any","name":"any"}
+    });
+    assert_eq!(preview(&manual, draft.clone()).await, json!([]));
     assert_eq!(
         entry(&offered, "one-off")["bank"]["candidates"][0]["id"],
         occurrence
@@ -411,6 +437,13 @@ async fn optional_criteria(app: &Router, mut ledger: Ledger) {
     let manual = snapshot(app, "2015-07").await;
     assert_eq!(entry(&manual, occurrence)["kind"], "expense");
     assert_eq!(entry(&manual, "one-off")["kind"], "hold");
+    let recorded = preview(app, draft).await;
+    assert_eq!(
+        recorded,
+        json!([{
+            "name":"Summer fee","amount":-9000,"date":"2015-07-15","account":null,"reviewed":false
+        }])
+    );
 }
 
 async fn ranges(app: &Router) {
@@ -427,22 +460,31 @@ async fn ranges(app: &Router) {
         )
         .await;
     }
-    save(
-        app,
-        Request::post("/api/schedules"),
-        json!({
-            "name":"Electricity","amount":10000,"category":"Power","start":"2017-01-01",
-            "frequency":"yearly","matching":{"days":31,"name":"partial","pattern":"  north power ",
-                "amount":"range","min":9801,"max":10599}
-        }),
-    )
-    .await;
+    let mut draft = json!({
+        "name":"Electricity","amount":10000,"start":"2017-01-01",
+        "frequency":"yearly","matching":{"days":31,"name":"partial","pattern":"  north power ",
+            "amount":"range","min":9801,"max":10599}
+    });
+    let expected = json!([
+        {"name":"North Power *227","amount":-10599,"date":"2018-02-01","account":"Checking","reviewed":false},
+        {"name":"NORTH-POWER 154","amount":-9801,"date":"2016-12-01","account":"Checking","reviewed":false}
+    ]);
+    assert_eq!(preview(app, draft.clone()).await, expected);
+    assert!(entry(&snapshot(app, "2016-12").await, "power-early")["dueDate"].is_null());
+    let mut bill = draft.clone();
+    bill["category"] = json!("Power");
+    save(app, Request::post("/api/schedules"), bill).await;
     let december = snapshot(app, "2016-12").await;
     let january = snapshot(app, "2017-01").await;
     let early = entry(&december, "power-early");
     assert_eq!(early, entry(&january, "power-early"));
     assert_eq!(early["bank"]["nickname"], "Utility");
     assert_eq!(early["dueDate"], "2017-01-01");
+    let occurrence = early["bank"]["matched"]["id"].as_str().unwrap();
+    draft["editing"] = json!(occurrence.split_once(':').unwrap().0);
+    assert_eq!(preview(app, draft.clone()).await, expected);
+    draft["matching"]["days"] = json!(30);
+    assert_eq!(preview(app, draft).await, json!([]));
     assert_eq!(early["amount"], 9801);
     assert_eq!(early["category"], "Power");
     assert_eq!(entry(&january, "other")["bank"]["nickname"], "North Power");

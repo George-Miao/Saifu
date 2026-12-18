@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use jiff::{
     ToSpan,
@@ -28,6 +28,7 @@ mod tests;
 pub(super) fn router() -> Router<Ledger> {
     Router::new()
         .route("/api/month", get(get_month))
+        .route("/api/schedules/matches", post(preview))
         .route("/api/categories/history", get(history))
         .route("/api/banks/items/{id}/review", put(review))
         .route(
@@ -348,6 +349,11 @@ fn add_entries(queries: &mut Vec<Statement>, ledger: &Ledger, first: Date, last:
         normal: bounds(ledger.options.match_days),
         extended: bounds(schedules::MAX_DAYS),
     };
+    sources(queries, &window);
+    queries.extend(schedules::queries(&window));
+}
+
+fn sources(queries: &mut Vec<Statement>, window: &schedules::Window) {
     queries.extend([
         sql!(
             concat!(sql!("budget/schedules/window"), sql!("budget/month/manual")),
@@ -361,7 +367,53 @@ fn add_entries(queries: &mut Vec<Statement>, ledger: &Ledger, first: Date, last:
             window.params(),
         ),
     ]);
-    queries.extend(schedules::queries(&window));
+}
+
+#[derive(Serialize)]
+struct Payment {
+    name: String,
+    date: String,
+    amount: i64,
+    reviewed: bool,
+    account: Option<String>,
+}
+
+async fn preview(
+    State(ledger): State<Ledger>,
+    Json(draft): Json<schedules::Preview>,
+) -> Result<Json<Vec<Payment>>, Error> {
+    let today = ledger.today();
+    let (id, window, series) = draft.queries(&today)?;
+    let mut queries = Vec::with_capacity(4);
+    sources(&mut queries, &window);
+    queries.extend(series);
+    let rows = ledger.db.run(queries).await?;
+    let mut payments = Vec::new();
+    for entry in entries(&ledger, &today, &Rules::default(), rows.into_iter()) {
+        if entry.due_date.is_none() || entry.date > today {
+            continue;
+        }
+        let occurrence = entry
+            .bank
+            .as_ref()
+            .and_then(|b| b.matched.as_ref())
+            .map_or(&entry.id, |matched| &matched.id);
+        if occurrence
+            .split_once(':')
+            .is_none_or(|(schedule, _)| schedule != id)
+        {
+            continue;
+        }
+        payments.push(Payment {
+            name: entry.name,
+            date: entry.date,
+            amount: -entry.amount,
+            reviewed: entry.reviewed,
+            account: entry.bank.map(|bank| bank.account),
+        });
+    }
+    payments.sort_unstable_by(|a, b| b.date.cmp(&a.date).then_with(|| a.name.cmp(&b.name)));
+    Ok(Json(payments))
 }
 
 fn entries(
