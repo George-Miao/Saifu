@@ -20,19 +20,19 @@
 
 ## Deployment
 
-Run the pre-built [GHCR image](https://github.com/George-Miao/Saifu/pkgs/container/saifu) on Linux (amd64). Pushes that pass CI publish a tag matching the first seven characters of the commit SHA.
+Run the pre-built [GHCR image](https://github.com/George-Miao/Saifu/pkgs/container/saifu) on Linux (amd64). Every push that passes CI publishes a seven-character commit SHA tag. Only pushes to `main` also update `latest`.
 
 ```sh
-docker run --rm --network host -v saifu:/app/.data \
+docker run --rm --pull=always --network host -v saifu:/app/.data \
   -e SAIFU_LOCAL=1 -e SAIFU_BIND=127.0.0.1:5190 \
-  ghcr.io/george-miao/saifu:c0f23f3
+  ghcr.io/george-miao/saifu:latest
 ```
 
-After opening the website, choose **Install app** in your browser or **Share > Add to Home Screen** in Safari to use it as a WPA.
+Open [Saifu](http://127.0.0.1:5190) and choose **Install app** in your browser or **Share > Add to Home Screen** in Safari to install the PWA.
 
 ### Docker Compose
 
-Save [compose.yml](compose.yml) in its own directory and choose one profile.
+Save [compose.yml](compose.yml) in its own directory and choose one profile. Both default to `latest`. To pin a build, set `SAIFU_TAG` in `.env` to a [published SHA tag](https://github.com/George-Miao/Saifu/pkgs/container/saifu/versions).
 
 **SQLite**
 
@@ -54,7 +54,7 @@ docker compose --profile postgresql up -d
 
 Compose reads `.env` next to `compose.yml`. See [.env.example](.env.example) for all Saifu settings. Leave `SAIFU_DB` and `SAIFU_POSTGRES_URL` unset when using the docker compose profiles.
 
-- **Updates:** Set `SAIFU_TAG` to a [published tag](https://github.com/George-Miao/Saifu/pkgs/container/saifu/versions) and rerun the same `docker compose` command.
+- **Updates:** Run `docker compose --profile sqlite up -d --pull always` (replace `sqlite` with `postgresql` for PostgreSQL). If you pinned a build, change `SAIFU_TAG` first or set it to `latest` to follow `main`.
 - **Calendar:** Set `SAIFU_TIME_ZONE` to your home time zone, such as `America/New_York`.
 - **Hosted access:** Set `SAIFU_LOCAL=0`, `SAIFU_ORIGIN` to your public HTTPS URL and the four required `SAIFU_OIDC_*` values. Register `https://your-domain/api/auth/callback` with your issuer before forwarding traffic to Saifu.
 - **MCP:** On builds with **Accounts > MCP**, copy the server URL and create a bearer token. Copy it before closing the dialog. Rotating or revoking the token immediately invalidates the old one.
