@@ -10,11 +10,29 @@
   margin-inline: calc(-1 * var(--inset));
 }
 .branch[data-group] {
-  gap: 2px;
+  --toggle: 240ms var(--ease);
+  grid-template-rows: auto 1fr;
+  gap: 0;
   margin-inline: -4px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 16px;
+  transition: grid-template-rows var(--toggle);
+}
+.branch:has(> .members[inert]) {
+  grid-template-rows: auto 0fr;
+}
+.members {
+  min-height: 0;
+  overflow: clip;
+  transition: opacity 180ms, visibility var(--toggle);
+}
+.members[inert] {
+  opacity: 0;
+  visibility: hidden;
+}
+.members > .row {
+  margin-top: 2px;
 }
 :where(.branch[data-group]) > .row:first-child {
   background: color-mix(in srgb, var(--color) 6%, var(--panel));
@@ -78,7 +96,7 @@
     translate 220ms var(--ease);
 }
 @starting-style {
-  .row[data-nested='true'] {
+  .members > .row {
     opacity: 0;
     translate: -6px 0;
   }
@@ -156,6 +174,12 @@
 .row button[aria-expanded]:hover {
   color: var(--accent);
   background: var(--soft);
+}
+.row button[aria-expanded] svg {
+  transition: rotate var(--toggle);
+}
+.row button[aria-expanded='true'] svg {
+  rotate: 90deg;
 }
 .badge {
   background: color-mix(in srgb, var(--color) 12%, var(--panel));

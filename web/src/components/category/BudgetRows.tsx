@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { Slider } from '@base-ui/react/slider'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { pace, type SpendingRow } from '@/utils/categories'
 import { cents } from '@/utils/money'
 import { IconButton } from '@/components/IconButton'
@@ -185,19 +185,13 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
   // Share one scale across the period, regardless of filtering or collapsed groups.
   const ceiling = useBudgetCeiling(largest)
 
-  function line(item: SpendingRow, nested = false) {
-    const closed = collapsed.has(item.id)
+  function line(item: SpendingRow, closed = false) {
     const name = item.name
     return (
-      <div
-        key={item.id}
-        className={s.row}
-        data-nested={nested}
-        data-selected={selected === item.id}
-      >
+      <div key={item.id} className={s.row} data-selected={selected === item.id}>
         {item.group && !search && (
           <IconButton
-            icon={closed ? ChevronRight : ChevronDown}
+            icon={ChevronRight}
             label={`${closed ? 'Expand' : 'Collapse'} ${name}`}
             aria-expanded={!closed}
             onClick={() => {
@@ -251,20 +245,27 @@ export function BudgetRows({ rows, search, selected, opensDrawer, show, ...contr
         <span className={s.limit}>Budget</span>
       </div>
       <div className={s.list}>
-        {visible.map((item) => (
-          <div
-            className={s.branch}
-            data-group={!!item.group || undefined}
-            key={item.id}
-            style={{ '--color': item.color } as CSSProperties}
-          >
-            {line(item)}
-            {(search || !collapsed.has(item.id)) &&
-              item.members?.map((member) =>
-                !search || matches(item) || matches(member) ? line(member, true) : null,
+        {visible.map((item) => {
+          const closed = !search && collapsed.has(item.id)
+          const showAll = !search || matches(item)
+          return (
+            <div
+              className={s.branch}
+              data-group={!!item.group || undefined}
+              key={item.id}
+              style={{ '--color': item.color } as CSSProperties}
+            >
+              {line(item, closed)}
+              {item.members && (
+                <div className={s.members} inert={closed}>
+                  {item.members.map((member) =>
+                    showAll || matches(member) ? line(member) : null,
+                  )}
+                </div>
               )}
-          </div>
-        ))}
+            </div>
+          )
+        })}
       </div>
     </>
   )
