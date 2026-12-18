@@ -2,11 +2,11 @@ import type { CSSProperties } from 'react'
 import { ArrowLeftRight, BanknoteArrowDown, CircleHelp, Copy, type LucideIcon } from 'lucide-react'
 import { Link } from 'wouter'
 import type { category } from '@/utils/categories'
-import { transactionName, transactionTypes, type Entry } from '@/utils/ledger'
-import { categoryHref } from '@/utils/routes'
+import { transactionName, transactionTypes, type CategoryGroup, type Entry } from '@/utils/ledger'
+import { categoryHref, groupHref } from '@/utils/routes'
 import s from '@/components/category/Link.module.css'
 
-export type Tag = ReturnType<typeof category> & { color?: string }
+export type Tag = ReturnType<typeof category> & { color?: string; group?: CategoryGroup }
 
 const typeTags: Partial<Record<Entry['kind'], { icon: LucideIcon; text?: string }>> = {
   income: { icon: BanknoteArrowDown },
@@ -22,8 +22,8 @@ function tagColor({ color }: Tag) {
 function Label({ tag }: { tag: Tag }) {
   return (
     <>
-      <span className={s.emoji} aria-hidden>
-        {tag.emoji}
+      <span className={tag.group ? undefined : s.emoji} aria-hidden>
+        {tag.group?.categories.length ?? tag.emoji}
       </span>
       <span className={s.name}>{tag.name}</span>
     </>
@@ -66,14 +66,23 @@ export function CategoryTag({
   )
 }
 
-export function CategoryLink({ tag, iconClass }: { tag: Tag; iconClass?: string }) {
+export function CategoryLink({
+  tag,
+  iconClass,
+  replace,
+}: {
+  tag: Tag
+  iconClass?: string
+  replace?: boolean
+}) {
   return (
     <Link
-      href={categoryHref(tag.key)}
+      href={tag.group ? groupHref(tag.group.id) : categoryHref(tag.key)}
+      replace={replace}
       className={iconClass ?? s.tag}
       data-emoji={iconClass ? true : undefined}
       style={tagColor(tag)}
-      aria-label={`View category: ${tag.label}`}
+      aria-label={`View ${tag.group ? 'group' : 'category'}: ${tag.label}`}
       title={`View ${tag.name}`}
     >
       {iconClass ? <span aria-hidden>{tag.emoji}</span> : <Label tag={tag} />}

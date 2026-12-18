@@ -88,12 +88,9 @@
 .sheetBody {
   container-type: inline-size;
 }
-.members,
-.shortcuts button {
+.members {
   background: color-mix(in srgb, var(--color) 15%, var(--panel));
   color: color-mix(in srgb, var(--color) 62%, var(--ink));
-}
-.members {
   display: inline-block;
   padding: 2px 5px;
   margin-right: 6px;
@@ -121,20 +118,6 @@
   gap: 6px;
   margin: 0 0 12px;
   min-width: 0;
-}
-.shortcuts button {
-  display: block;
-  padding: 4px 9px;
-  font-size: 12px;
-  font-weight: 670;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shortcuts button:hover {
-  color: var(--panel);
-  background: var(--accent);
 }
 .detailHead {
   gap: 4px;

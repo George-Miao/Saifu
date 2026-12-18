@@ -21,6 +21,7 @@ import {
   type SpendingRow,
   type Totals,
 } from '@/utils/categories'
+import { CategoryLink } from '@/components/category/Link'
 import { DatedEntries } from '@/components/transaction/List'
 import { IconButton } from '@/components/IconButton'
 import { InlineEditor } from '@/components/InlineEditor'
@@ -531,14 +532,7 @@ export function CategoryDetails({
       {!selected && !inDrawer && rows.length > 0 && (
         <div className={s.shortcuts}>
           {rows.slice(0, 3).map((item) => (
-            <button
-              key={item.id}
-              title={item.label}
-              onClick={() => show(item)}
-              style={{ '--color': item.color } as CSSProperties}
-            >
-              {item.members?.length ?? item.emoji} {item.name}
-            </button>
+            <CategoryLink key={item.id} tag={item} replace />
           ))}
           {rows.length > 3 && <small>+{rows.length - 3}</small>}
         </div>
