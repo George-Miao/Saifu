@@ -59,7 +59,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         bind,
         web,
         identity,
-        mcp,
+        mcp_password,
         database,
         zone,
         options,
@@ -75,7 +75,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let db = ledger.db.clone();
     let (bank_api, worker) = banks::router(ledger.clone(), banking)?;
-    let oidc = identity.is_some();
+    let auth = match identity {
+        Some(config) => Some(compio_oidc::Auth::discover(config).await?),
+        None => None,
+    };
+    let oidc = auth.is_some();
+    let mcp = mcp::Access::new(auth.as_ref(), mcp_password);
     let info = mcp.info();
     let api = budget::router(ledger.clone()).merge(bank_api).route(
         "/api/session",
@@ -92,10 +97,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     // MCP can only dispatch ledger routes, never sign-in, assets, or MCP itself.
     let endpoint = mcp.router(api.clone());
-    let api = if let Some(config) = identity {
-        compio_oidc::protect(api, config).await?.merge(endpoint)
+    let api = if let Some(auth) = auth {
+        auth.protect(api).merge(endpoint)
     } else {
-        eprintln!("Local development only: authentication is off. Do not expose through a proxy.");
+        eprintln!("Local development only: web sign-in is off. Do not expose through a proxy.");
         api.merge(endpoint).layer(middleware::from_fn(local))
     };
     let api = api.layer(middleware::map_response(

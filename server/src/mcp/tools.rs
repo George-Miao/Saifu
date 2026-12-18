@@ -65,8 +65,8 @@ fn tool(
     }
 }
 
-// The catalog fixes both method and destination. Neither client-provided URLs nor
-// headers, including the MCP bearer token, reach the application router.
+// The catalog fixes both method and destination. Client URLs and authentication
+// headers never reach the application router.
 pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let text = json!({"type":"string"});
     let flag = json!({"type":"boolean"});
@@ -85,7 +85,7 @@ pub(super) static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         "name":{"type":"string","enum":["exact","partial","any"]},
         "pattern":{"type":"string","description":"Defaults to the bill name; omit for any name"}
     });
-    let token = json!({"token":{"type":"string","writeOnly":true,"description":"Single-use SimpleFIN setup token, not the MCP token"}});
+    let token = json!({"token":{"type":"string","writeOnly":true,"description":"Single-use SimpleFIN setup token"}});
     let accounts = json!({
         "accounts":{
             "type":"object","minProperties":1,"description":"Map of local account IDs to their new settings",

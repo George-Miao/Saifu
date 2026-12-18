@@ -20,6 +20,6 @@ docker run --rm --network host -v saifu:/app/.data \
   -e SAIFU_LOCAL=1 -e SAIFU_BIND=127.0.0.1:5190 saifu
 ```
 
-Open [localhost:5190](http://localhost:5190). Local mode has no authentication. For a hosted instance, [configure OIDC](.env.example) instead.
+Open [localhost:5190](http://localhost:5190). The local web app has no sign-in. For a hosted instance, [configure OIDC](.env.example). MCP requires OAuth or a dedicated password.
 
 Each push publishes `ghcr.io/george-miao/saifu` tagged with the first seven characters of the commit SHA.

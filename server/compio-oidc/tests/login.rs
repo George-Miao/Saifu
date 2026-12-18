@@ -14,7 +14,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use compio::net::TcpListener;
 use compio::runtime::JoinHandle;
-use compio_oidc::{Config, protect};
+use compio_oidc::{Auth, Config};
 use ed25519_dalek::{Signer, SigningKey};
 use openidconnect::url::Url;
 use openidconnect::{PkceCodeChallenge, PkceCodeVerifier};
@@ -111,7 +111,7 @@ async fn app() -> (Router, JoinHandle<()>) {
         session_ttl: std::time::Duration::from_secs(120),
     };
     let api = Router::new().route("/private", get(|| async {}).post(|| async {}));
-    (protect(api, config).await.unwrap(), server)
+    (Auth::discover(config).await.unwrap().protect(api), server)
 }
 
 async fn request(app: &Router, builder: Builder) -> Response {

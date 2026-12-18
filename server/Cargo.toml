@@ -33,4 +33,5 @@ emojis = { version = "0.9.1", features = ["serde"] }
 sha2 = "0.10"
 
 [dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["form"] }
 tempfile = "3"

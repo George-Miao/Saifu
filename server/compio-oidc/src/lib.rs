@@ -5,4 +5,5 @@ mod provider;
 mod routes;
 
 pub use provider::Config;
-pub use routes::protect;
+pub use provider::oauth::{Denial, OAuth};
+pub use routes::Auth;

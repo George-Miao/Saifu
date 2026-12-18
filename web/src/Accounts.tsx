@@ -696,24 +696,23 @@ function Mcp({ path, access }: Session['mcp']) {
       <ol>
         {access === 'disabled' && (
           <li>
-            Set <code>SAIFU_MCP_TOKEN</code> to a random token of at least 32 characters and restart
-            Saifu.
+            Set <code>SAIFU_MCP_PASSWORD</code> to a dedicated password of at least 15 characters
+            and restart Saifu.
           </li>
         )}
         <li>
-          In a trusted MCP client{access === 'local' && ' on this device'}, add a{' '}
-          <strong>Streamable HTTP</strong> server.
+          Add the URL to a trusted MCP client using <strong>Streamable HTTP</strong>.
         </li>
-        <li>
-          Paste the URL
-          {access !== 'local' && (
-            <>
-              {' '}
-              and use the value of <code>SAIFU_MCP_TOKEN</code> as the bearer token
-            </>
-          )}
-          .
-        </li>
+        {access === 'oauth' ? (
+          <li>
+            Choose <strong>OAuth</strong> and sign in as the Saifu owner.
+          </li>
+        ) : (
+          <li>
+            Choose <strong>Basic Auth</strong> with username <code>saifu</code> and your MCP
+            password.
+          </li>
+        )}
       </ol>
     </section>
   )

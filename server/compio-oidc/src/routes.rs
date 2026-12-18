@@ -13,13 +13,14 @@ use axum::routing::{get, post};
 use openidconnect::{AuthorizationCode, CsrfToken};
 use serde::Deserialize;
 
-use crate::Config;
 use crate::browser::Tickets;
 use crate::provider::{Login, Provider};
+use crate::{Config, OAuth};
 
 const CALLBACK: &str = "/api/auth/callback";
 
-struct Auth {
+/// A discovered single-owner issuer with independent browser and OAuth credentials.
+pub struct Auth {
     provider: Provider,
     logins: Tickets<(Login, Redirect)>,
     sessions: Tickets<()>,
@@ -28,6 +29,45 @@ struct Auth {
 }
 
 impl Auth {
+    /// Discover the issuer and signing keys before exposing any protected routes.
+    pub async fn discover(config: Config) -> Result<Self, Box<dyn Error>> {
+        let login_ttl = config.login_ttl;
+        let session_ttl = config.session_ttl;
+        let provider = Provider::discover(config, CALLBACK).await?;
+        let secure = provider.origin.starts_with("https://");
+        Ok(Self {
+            provider,
+            login_ttl,
+            session_ttl,
+            logins: Tickets::new("oidc_login", "Lax", secure),
+            sessions: Tickets::new("oidc_session", "Strict", secure),
+        })
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.provider.origin
+    }
+
+    /// Available only if the issuer advertises a supported introspection endpoint.
+    pub fn oauth(&self) -> Option<Arc<OAuth>> {
+        self.provider.oauth.clone()
+    }
+
+    /// Guard browser routes with process-local sessions and same-origin writes.
+    pub fn protect(self, api: Router) -> Router {
+        let auth = Arc::new(self);
+        let api = api.layer(middleware::from_fn_with_state(
+            auth.clone(),
+            require_session,
+        ));
+        let routes = Router::new()
+            .route("/api/auth/login", get(login))
+            .route(CALLBACK, get(callback))
+            .route("/api/auth/logout", post(logout))
+            .with_state(auth);
+        api.merge(routes).layer(middleware::map_response(private))
+    }
+
     fn same_origin(&self, headers: &HeaderMap) -> bool {
         let mut values = headers.get_all(ORIGIN).iter();
         values
@@ -35,34 +75,6 @@ impl Auth {
             .is_some_and(|v| v == self.provider.origin.as_str())
             && values.next().is_none()
     }
-}
-
-/// Discover the issuer and guard the supplied routes with process-local sessions.
-/// Run this and serve the router on Compio. Writes require the configured Origin.
-///
-/// Returns an error on invalid configuration or failed discovery, never an unguarded router.
-pub async fn protect(api: Router, config: Config) -> Result<Router, Box<dyn Error>> {
-    let login_ttl = config.login_ttl;
-    let session_ttl = config.session_ttl;
-    let provider = Provider::discover(config, CALLBACK).await?;
-    let secure = provider.origin.starts_with("https://");
-    let auth = Arc::new(Auth {
-        provider,
-        login_ttl,
-        session_ttl,
-        logins: Tickets::new("oidc_login", "Lax", secure),
-        sessions: Tickets::new("oidc_session", "Strict", secure),
-    });
-    let api = api.layer(middleware::from_fn_with_state(
-        auth.clone(),
-        require_session,
-    ));
-    let routes = Router::new()
-        .route("/api/auth/login", get(login))
-        .route(CALLBACK, get(callback))
-        .route("/api/auth/logout", post(logout))
-        .with_state(auth);
-    Ok(api.merge(routes).layer(middleware::map_response(private)))
 }
 
 async fn private(mut response: Response) -> Response {

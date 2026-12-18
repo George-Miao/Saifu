@@ -29,6 +29,7 @@ pub(super) fn allowed(url: &Url, loopback_http: bool) -> bool {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Transport {
     tls: Arc<ClientConfig>,
     loopback_http: bool,
