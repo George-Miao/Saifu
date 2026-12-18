@@ -1,5 +1,5 @@
 x-saifu: &saifu
-  image: ghcr.io/george-miao/saifu:${SAIFU_TAG:-c0f23f3}
+  image: ghcr.io/george-miao/saifu:${SAIFU_TAG:-latest}
   restart: unless-stopped
   # Local mode requires a loopback bind inside the container.
   network_mode: host
