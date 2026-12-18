@@ -7,6 +7,7 @@ sql/tests/
 !web/index.html
 !web/package.json
 !web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
 !web/public/**
 !web/src/**
 !web/tsconfig.json

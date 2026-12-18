@@ -10,3 +10,6 @@
 target/
 node_modules/
 dist/
+storybook-static/
+web/test-results/
+web/playwright-report/
