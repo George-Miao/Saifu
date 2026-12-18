@@ -655,9 +655,7 @@ function Header({ tab, session, logout }: { tab: Tab; session: Session; logout: 
       <header ref={header}>
         <Brand height={40} />
         <div className={s.tools}>
-          <h1 key={tab} className={tab === 'Dashboard' ? s.dashboardTitle : undefined}>
-            {tab}
-          </h1>
+          <h1>{tab}</h1>
           <Appearance defaultTheme={session.theme} />
           {session.oidc && (
             <button className={s.arrow} aria-label="Sign out" title="Sign out" onClick={logout}>

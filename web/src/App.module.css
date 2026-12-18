@@ -247,7 +247,6 @@ svg {
 .app main > :not(.month, .actions) {
   grid-column: 1/-1;
 }
-.app h1,
 .month time span,
 .month svg,
 .actions svg {
@@ -256,13 +255,7 @@ svg {
 .month time span {
   display: block;
 }
-.app h1 {
-  font-size: clamp(21px, 2vw, 26px);
-  font-weight: 740;
-  letter-spacing: -0.061em;
-  line-height: 1.18;
-}
-.dashboardTitle {
+.tools h1 {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1023,21 +1016,17 @@ button.iconButton {
     scroll-padding-bottom: calc(94px + env(safe-area-inset-bottom));
   }
   .app {
+    padding-top: calc(14px + env(safe-area-inset-top));
     padding-bottom: calc(110px + env(safe-area-inset-bottom));
   }
   .app > header {
-    min-height: 76px;
+    justify-self: end;
+    min-height: 40px;
+    margin-bottom: var(--gap);
+    z-index: 1;
   }
   .app .brand {
     display: none;
-  }
-  .tools {
-    width: 100%;
-    justify-content: flex-end;
-  }
-  .app h1 {
-    margin-right: auto;
-    font-size: 32px;
   }
   .app nav {
     --inset: 6px;
@@ -1068,37 +1057,17 @@ button.iconButton {
   .app > main {
     --action-gap: 7px;
   }
-  /* Give the untitled dashboard's controls the last column of its month row. */
-  .app:has(.dashboardTitle) {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    column-gap: 7px;
-    padding-top: calc(14px + env(safe-area-inset-top));
-  }
-  .app:has(.dashboardTitle) > header {
-    grid-area: 2 / 3;
-    min-height: 40px;
-    z-index: 1;
-  }
-  .app:has(.dashboardTitle) > main {
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-  }
-  .app:has(.dashboardTitle) > footer {
-    grid-column: 1 / -1;
-  }
-  .app:has(.dashboardTitle) :is(.month, .actions) {
+  .month,
+  .actions {
     grid-row: 1;
-  }
-  .app:has(.dashboardTitle) .month time {
-    min-width: 0;
-    line-height: 1.2;
   }
   .month {
     margin-inline-start: 0;
   }
   .month time {
     flex: 1;
-    min-width: max-content;
+    min-width: 0;
+    line-height: 1.2;
   }
   .grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1122,6 +1091,28 @@ button.iconButton {
     font-size: 16px;
   }
 }
+/* Share the month row when there's room for the page actions and account controls. */
+@media (350px <= width <= 900px) {
+  .app:has(.month) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 7px;
+  }
+  .app:has(.month) > header {
+    grid-area: 2 / 3;
+  }
+  .app:has(.month) > main {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .app > footer {
+    grid-column: 1 / -1;
+  }
+}
+@media (350px <= width <= 420px) {
+  .app:has(.tools .arrow) > header {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+}
 @media (max-width: 600px) {
   .app > main {
     row-gap: 15px;
@@ -1133,18 +1124,12 @@ button.iconButton {
     --gap: 14px;
     --radius: 20px;
   }
-  .app > header {
-    min-height: 70px;
-  }
   .session .brand img {
     width: 105px;
     height: auto;
   }
-  .app:has(.dashboardTitle) .month button {
+  .month button {
     width: 7vw;
-  }
-  .app h1 {
-    font-size: clamp(25px, 7.5vw, 31px);
   }
   .hero {
     --pad: 21px;
@@ -1245,9 +1230,6 @@ button.iconButton {
   .app > main {
     --action-size: 38px;
     --action-gap: 4px;
-  }
-  .app h1 {
-    font-size: 24px;
   }
   .hero strong {
     font-size: 37px;
