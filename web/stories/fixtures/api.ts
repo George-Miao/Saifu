@@ -1,0 +1,199 @@
+import type { History } from '@/utils/categories'
+import type { CategoryGroup, Entry, Month } from '@/utils/ledger'
+import type { Session } from '@/pages/Session'
+import type { Scenario } from '../scenario'
+import { createAccounts } from './accounts'
+import { getMonth, history, period, spendingFor, today } from './ledger'
+import { createRecurrings } from './recurrings'
+
+const ok = () => new Response(null, { status: 204 })
+const error = (status: number) => new Response(null, { status })
+
+function saveCategory(
+  month: Month,
+  edit: { previous?: string; name: string; emoji?: string | null; limit?: number },
+) {
+  const { previous, name, emoji, limit } = edit
+  const old = previous ?? name
+  const current = month.categories.find((c) => c.name === old)
+  month.catalog[name] = emoji === undefined ? (month.catalog[old] ?? null) : emoji
+  if (old !== name) {
+    delete month.catalog[old]
+    for (const group of month.groups ?? []) {
+      group.categories = group.categories.map((key) => (key === old ? name : key))
+    }
+  }
+  if (current) {
+    current.name = name
+    if (limit !== undefined) current.limit = limit
+  } else if (limit !== undefined) month.categories.push({ name, limit })
+}
+
+async function updateEntry(month: Month, request: Request, item: Entry, action?: string) {
+  const update = request.body ? await request.json() : {}
+  if (action === 'review') item.reviewed = update.reviewed
+  else if (action === 'skip') month.entries = month.entries.filter((entry) => entry !== item)
+  else if (action === 'pay') {
+    item.dueDate = item.date
+    item.date = update.paidOn
+    item.kind = 'expense'
+    item.reviewed = true
+  } else if (action === 'match' && item.bank) {
+    const bank = item.bank
+    const match = bank.candidates?.find((other) => other.id === update.other)
+    if (match) {
+      bank.matched = match
+      const bill = month.entries.find((other) => other.id === match.id)
+      if (bill?.kind === 'bill') {
+        item.category = bill.category
+        item.dueDate = bill.date
+        month.entries = month.entries.filter((other) => other !== bill)
+      }
+      item.kind = match.account ? 'transfer' : 'expense'
+    } else {
+      if (bank.matched && item.dueDate) {
+        month.entries.push({
+          ...bank.matched,
+          kind: 'bill',
+          amount: item.amount,
+          category: item.category,
+          reviewed: false,
+        })
+        delete item.dueDate
+      }
+      if (item.kind === 'hold') item.kind = 'expense'
+      delete bank.matched
+      delete bank.choice
+      bank.ignored = update.action !== 'automatic'
+    }
+    delete bank.candidates
+  } else if (!action || action === 'category') {
+    item.category = update.category
+    if (update.kind) item.kind = update.kind
+    item.reviewed = true
+  } else return error(404)
+  return ok()
+}
+
+// One mutable scenario per story. Month navigation keeps the same budget and catalog.
+export function createApi(scenario: Scenario) {
+  const current = getMonth(scenario.month)
+  const months = new Map([[period, current]])
+  const renames: [string, string][] = []
+  const accounts = createAccounts(scenario.accounts, scenario.mcp)
+  const recurrings = createRecurrings(current, scenario.schedules, scenario.rules)
+  let nextId = 1
+
+  function renameEntries(month: Month, previous: string, name: string) {
+    for (const item of month.entries) if (item.category === previous) item.category = name
+  }
+
+  function snapshot(date: string) {
+    let month = months.get(date)
+    if (!month) {
+      month = getMonth(scenario.month, date)
+      for (const [previous, name] of renames) renameEntries(month, previous, name)
+      months.set(date, month)
+    }
+    month.categories = current.categories
+    month.groups = current.groups
+    month.catalog = current.catalog
+    return month
+  }
+
+  return async function handle(request: Request): Promise<Response> {
+    const { pathname, search, searchParams } = new URL(request.url)
+    const { method, signal } = request
+    const faults = scenario.faults
+    const failure =
+      faults?.[`${method} ${pathname}${search}`] ??
+      faults?.[`${method} ${pathname}`] ??
+      faults?.[`${method} *`] ??
+      (method !== 'GET' && faults?.['WRITE *'])
+    if (failure === 'loading') {
+      signal.throwIfAborted()
+      const { promise, reject } = Promise.withResolvers<never>()
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      return promise
+    }
+    if (failure === 'offline') throw new TypeError('Failed to fetch')
+    if (failure) return error(failure)
+
+    if (pathname === '/api/session') {
+      return Response.json({
+        version: '0.1.0',
+        today,
+        oidc: !!scenario.oidc,
+        theme: 'system',
+        hideNumbers: false,
+      } satisfies Session)
+    }
+    if (pathname === '/api/auth/logout') return error(401)
+    if (pathname === '/api/month')
+      return Response.json(snapshot(searchParams.get('month') ?? period))
+    if (pathname === '/api/categories/history') {
+      const data: History = scenario.month === 'empty' ? {} : { ...history }
+      for (const [previous, name] of renames) {
+        for (const [date, amounts] of Object.entries(data)) {
+          if (!Object.hasOwn(amounts, previous)) continue
+          data[date] = { ...amounts, [name]: amounts[previous] }
+          delete data[date][previous]
+        }
+      }
+      for (const [date, item] of months) data[date] = spendingFor(item)
+      return Response.json(data)
+    }
+    if (pathname === '/api/categories') {
+      const edit = await request.json()
+      saveCategory(current, edit)
+      if (edit.previous && edit.previous !== edit.name) {
+        renames.push([edit.previous, edit.name])
+        for (const month of months.values()) renameEntries(month, edit.previous, edit.name)
+      }
+      return ok()
+    }
+    if (pathname.startsWith('/api/category-groups')) {
+      const id = pathname.split('/')[3]
+      const groups = (current.groups ??= [])
+      if (method === 'DELETE') current.groups = groups.filter((g) => g.id !== id)
+      else {
+        const group: CategoryGroup = await request.json()
+        if (id) Object.assign(groups.find((g) => g.id === id)!, group)
+        else groups.push({ ...group, id: `group-${nextId++}` })
+      }
+      return ok()
+    }
+    if (pathname === '/api/entries') {
+      const { emoji, ...entry }: Entry & { emoji?: string } = await request.json()
+      if (
+        entry.category &&
+        (emoji !== undefined || !Object.hasOwn(current.catalog, entry.category))
+      )
+        saveCategory(current, { name: entry.category, emoji })
+      snapshot(entry.date.slice(0, 7)).entries.unshift({
+        ...entry,
+        id: `manual-${nextId++}`,
+        reviewed: false,
+      })
+      return ok()
+    }
+    const item = pathname.match(
+      /^\/api\/(?:entries|banks\/items|schedules)\/([^/]+)(?:\/(review|category|pay|skip|match))?$/,
+    )
+    if (item && !(pathname.startsWith('/api/schedules/') && !item[2])) {
+      const id = decodeURIComponent(item[1])
+      for (const month of months.values()) {
+        const entry = month.entries.find(
+          (entry) => entry.id === id || entry.bank?.matched?.id === id,
+        )
+        if (entry) return updateEntry(month, request, entry, item[2])
+      }
+      return error(404)
+    }
+    if (pathname.startsWith('/api/banks/rules') || pathname.startsWith('/api/schedules'))
+      return recurrings(request)
+    if (pathname.startsWith('/api/banks') || pathname === '/api/settings/mcp')
+      return accounts(request)
+    return error(404)
+  }
+}
