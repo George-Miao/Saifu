@@ -8,9 +8,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { Drawer } from '@base-ui/react/drawer'
 import { Slider } from '@base-ui/react/slider'
-import { ArrowLeft, ChevronsUpDown, Pencil, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, ChevronsUpDown, Pencil, RefreshCw } from 'lucide-react'
 import { api } from './api'
 import {
   categoryTransactions,
@@ -25,6 +24,7 @@ import {
 import { DatedEntries } from './EntryList'
 import { IconButton } from './IconButton'
 import { InlineEditor } from './InlineEditor'
+import { Modal } from './Modal'
 import { sortTransactions, type Entry, type Month } from './ledger'
 import { useNumbers } from './Numbers'
 import { TransactionSort, type TransactionSortProps } from './TransactionSort'
@@ -474,7 +474,7 @@ export function CategoryDetails({
     />
   )
   const transactionsFirst = inDrawer || picked
-  const Title = inDrawer ? Drawer.Title : 'h2'
+  const Title = inDrawer ? Modal.Title : 'h2'
   const breakdown = selected ? selected.members : rows
   const title = selected?.label ?? 'All regular categories'
   const editSelected = selected?.key ? () => edit(selected) : undefined
@@ -521,11 +521,7 @@ export function CategoryDetails({
             onClick={editSelected}
           />
         )}
-        {inDrawer && (
-          <Drawer.Close className={app.iconButton} aria-label="Close" title="Close">
-            <X size={18} aria-hidden />
-          </Drawer.Close>
-        )}
+        {inDrawer && <Modal.Close className={app.iconButton} />}
       </div>
       <MonthlyBudget
         period={period}

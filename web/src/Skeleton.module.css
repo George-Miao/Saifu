@@ -1,0 +1,29 @@
+.shape {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: 0.35em;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  pointer-events: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+}
+.lines {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shape {
+    animation: pulse 1s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    to {
+      opacity: 0.45;
+    }
+  }
+}

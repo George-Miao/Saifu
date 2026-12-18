@@ -419,9 +419,6 @@ div.breakdown:is([data-starting-style], [data-ending-style]) {
   font-weight: 500;
 }
 @media (min-width: 581px) {
-  .dialog[data-review='true'] {
-    width: min(580px, 95vw);
-  }
   .review {
     grid-template-columns: minmax(0, 1fr) minmax(180px, 45%);
     gap: 12px 20px;

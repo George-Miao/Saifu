@@ -4,11 +4,6 @@
 .dialog > .stack {
   gap: 20px;
 }
-@media (min-width: 581px) {
-  .dialog[role='dialog'] {
-    width: min(520px, 95vw);
-  }
-}
 .stack,
 .match {
   display: grid;

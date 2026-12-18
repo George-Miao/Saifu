@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
-import { ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { api } from './api'
 import { CategoryFields, categoryItems, readEmoji } from './CategoryFields'
 import { Dropdown } from './Dropdown'
 import { IconButton } from './IconButton'
 import { frequencies, type ManualKind, type Month } from './ledger'
+import { Modal, useModal } from './Modal'
 import { AmountInput } from './Numbers'
 import s from './Editor.module.css'
 import rules from './Schedules.module.css'
@@ -218,6 +218,7 @@ export function useMatching(initial?: Matching, matchDays?: number) {
 }
 
 export function Editor({ month, today, mode, suggestion, matchDays, close, saved }: Props) {
+  const modal = useModal(close)
   const initial = suggestion?.category ?? ''
   const [category, setCategory] = useState(initial)
   const [frequency, setFrequency] = useState<string>(suggestion?.frequency ?? '')
@@ -331,105 +332,90 @@ export function Editor({ month, today, mode, suggestion, matchDays, close, saved
     } finally {
       setSaving(false)
     }
-    saved()
+    modal.dismiss(saved)
   }
 
   return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) close()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop className={s.backdrop} />
-        <Dialog.Popup className={s.popup}>
-          <Dialog.Title className={s.title}>{title}</Dialog.Title>
-          <form noValidate onSubmit={submit} onChange={() => setError(null)}>
-            <fieldset disabled={saving}>
-              <label>
-                {bill ? 'Name' : 'Transaction name'}
-                <input {...field('name')} autoComplete="off" defaultValue={suggestion?.name} />
-              </label>
-              <label>
-                {mode === 'expense' ? 'Expense ($)' : 'Amount ($)'}
-                <AmountInput
-                  {...field('amount')}
-                  autoComplete="off"
-                  defaultValue={suggestion ? dollars(suggestion.amount) : ''}
-                />
-              </label>
-              {bill && (
-                <Dropdown
-                  label="Frequency"
-                  name="frequency"
-                  value={frequency}
-                  items={suggestion ? repeating : timing}
-                  onChange={(value) => {
-                    setFrequency(value)
-                    setError(null)
-                  }}
-                />
-              )}
-              <label>
-                {frequency ? 'First due date' : bill ? 'Due date' : 'Date'}
-                <input
-                  {...field('date')}
-                  type="date"
-                  min={frequency ? '0001-01-01' : start}
-                  max={frequency ? '9999-12-31' : end}
-                  defaultValue={
-                    suggestion?.start ?? `${month.month}-${String(day).padStart(2, '0')}`
-                  }
-                />
-              </label>
-              {mode === 'expense' && (
-                <Dropdown
-                  {...field('category')}
-                  label="Category"
-                  placeholder="Choose a category"
-                  value={category}
-                  items={categoryItems(month.catalog)}
-                  onChange={chooseCategory}
-                />
-              )}
-              {bill && (
-                <>
-                  {categoryFields()}
-                  {!billCategory?.limit && <div className={s.note}>No category budget</div>}
-                </>
-              )}
-              {frequency && (
-                <details className={rules.disclosure}>
-                  <summary>
-                    <SlidersHorizontal size={18} aria-hidden />
-                    Matching rules
-                    <ChevronDown size={18} aria-hidden />
-                  </summary>
-                  {matching.fields()}
-                </details>
-              )}
-              {error && (
-                <p id={errorId} role="alert" className={s.error}>
-                  {error.message}
-                </p>
-              )}
-              <button className={s.save} type="submit">
-                {saving
-                  ? 'Saving…'
-                  : frequency
-                    ? 'Confirm recurring payment'
-                    : bill
-                      ? 'Add bill'
-                      : 'Save transaction'}
-              </button>
-            </fieldset>
-          </form>
-          <Dialog.Close className={s.close} disabled={saving} aria-label="Close" title="Close">
-            <X size={18} />
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal state={modal} busy={saving}>
+      <Modal.Title className={s.title}>{title}</Modal.Title>
+      <form noValidate onSubmit={submit} onChange={() => setError(null)}>
+        <fieldset disabled={saving}>
+          <label>
+            {bill ? 'Name' : 'Transaction name'}
+            <input {...field('name')} autoComplete="off" defaultValue={suggestion?.name} />
+          </label>
+          <label>
+            {mode === 'expense' ? 'Expense ($)' : 'Amount ($)'}
+            <AmountInput
+              {...field('amount')}
+              autoComplete="off"
+              defaultValue={suggestion ? dollars(suggestion.amount) : ''}
+            />
+          </label>
+          {bill && (
+            <Dropdown
+              label="Frequency"
+              name="frequency"
+              value={frequency}
+              items={suggestion ? repeating : timing}
+              onChange={(value) => {
+                setFrequency(value)
+                setError(null)
+              }}
+            />
+          )}
+          <label>
+            {frequency ? 'First due date' : bill ? 'Due date' : 'Date'}
+            <input
+              {...field('date')}
+              type="date"
+              min={frequency ? '0001-01-01' : start}
+              max={frequency ? '9999-12-31' : end}
+              defaultValue={suggestion?.start ?? `${month.month}-${String(day).padStart(2, '0')}`}
+            />
+          </label>
+          {mode === 'expense' && (
+            <Dropdown
+              {...field('category')}
+              label="Category"
+              placeholder="Choose a category"
+              value={category}
+              items={categoryItems(month.catalog)}
+              onChange={chooseCategory}
+            />
+          )}
+          {bill && (
+            <>
+              {categoryFields()}
+              {!billCategory?.limit && <div className={s.note}>No category budget</div>}
+            </>
+          )}
+          {frequency && (
+            <details className={rules.disclosure}>
+              <summary>
+                <SlidersHorizontal size={18} aria-hidden />
+                Matching rules
+                <ChevronDown size={18} aria-hidden />
+              </summary>
+              {matching.fields()}
+            </details>
+          )}
+          {error && (
+            <p id={errorId} role="alert" className={s.error}>
+              {error.message}
+            </p>
+          )}
+          <button className={s.save} type="submit">
+            {saving
+              ? 'Saving…'
+              : frequency
+                ? 'Confirm recurring payment'
+                : bill
+                  ? 'Add bill'
+                  : 'Save transaction'}
+          </button>
+        </fieldset>
+      </form>
+    </Modal>
   )
 }

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
-import { ListFilterPlus, X } from 'lucide-react'
+import { ListFilterPlus } from 'lucide-react'
 import { api, entryPath } from './api'
 import { category } from './categories'
 import { categoryItems } from './CategoryFields'
 import { Dropdown } from './Dropdown'
 import { IconButton } from './IconButton'
+import { Modal, useModal } from './Modal'
 import type { RuleDraft } from './Rules'
 import { bankTypes, transactionTypes, type Entry, type Month } from './ledger'
 import { useNumbers } from './Numbers'
@@ -105,6 +105,7 @@ export function Classification({
   close: () => void
   saved: () => void
 }) {
+  const modal = useModal(close)
   const { hidden, money } = useNumbers()
   const [kind, setKind] = useState<string>(
     entry.kind === 'hold' || entry.kind === 'credit' ? '' : entry.kind,
@@ -118,7 +119,9 @@ export function Classification({
   const item = entryPath(entry)
   const canCreateRule = bank && !match && !bank.choice && !saving
   function rule(merchant: string, exact: boolean) {
-    createRule({ merchant, exact, category: selectedCategory, kind, credit: bank?.credit })
+    modal.dismiss(() =>
+      createRule({ merchant, exact, category: selectedCategory, kind, credit: bank?.credit }),
+    )
   }
   const source = canCreateRule ? (
     <RuleSource name={entry.name} onSelect={(merchant) => rule(merchant, false)} />
@@ -140,7 +143,7 @@ export function Classification({
             }
           : { method: 'DELETE' },
       )
-      if (result.ok) saved()
+      if (result.ok) modal.dismiss(saved)
       else setError('This change could not be saved. Refresh and check the transaction.')
     } catch {
       setError('Could not confirm the change. Refresh before trying again.')
@@ -176,145 +179,118 @@ export function Classification({
   )
 
   return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) close()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop className={s.backdrop} />
-        <Dialog.Popup className={s.popup}>
-          <div className={s.transactionTitle}>
-            <Dialog.Title className={s.title}>{bank?.nickname ?? source}</Dialog.Title>
-            {canCreateRule && (
-              <IconButton
-                icon={ListFilterPlus}
-                label="Create exact name rule"
-                onClick={() => rule(entry.name, true)}
-              />
+    <Modal state={modal} busy={saving}>
+      <div className={s.transactionTitle}>
+        <Modal.Title className={s.title}>{bank?.nickname ?? source}</Modal.Title>
+        {canCreateRule && (
+          <IconButton
+            icon={ListFilterPlus}
+            label="Create exact name rule"
+            onClick={() => rule(entry.name, true)}
+          />
+        )}
+      </div>
+      {!bank ? (
+        facts
+      ) : (
+        <form onSubmit={submit}>
+          <fieldset disabled={saving}>
+            {facts}
+            {entry.kind === 'hold' && (
+              <div className={s.match}>Possible duplicate · Excluded from totals</div>
             )}
-          </div>
-          {!bank ? (
-            facts
-          ) : (
-            <form onSubmit={submit}>
-              <fieldset disabled={saving}>
-                {facts}
-                {entry.kind === 'hold' && (
-                  <div className={s.match}>Possible duplicate · Excluded from totals</div>
-                )}
-                {bank.choice && !match ? (
-                  <>
-                    <div className={s.match}>
-                      <b>Previous match unavailable · Both transactions excluded</b>
-                    </div>
-                    <button
-                      type="button"
-                      className={s.secondary}
-                      onClick={() => save(`${item}/match`)}
-                    >
-                      Undo match
-                    </button>
-                  </>
-                ) : match ? (
-                  <>
-                    <div className={s.match}>
-                      <b>{match.account ? transactionTypes.transfer : 'Matched bill'}</b>
-                      <span>
-                        {match.name} ·{' '}
-                        {match.account ? `${match.account} · ${match.date}` : `Due ${match.date}`}
-                      </span>
-                      {!match.account && (
-                        <span>{category(entry.category, month.catalog).label}</span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className={s.secondary}
-                      onClick={() => save(`${item}/match`)}
-                    >
-                      Undo match
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {bank.candidates && (
-                      <div className={s.match}>
-                        <b>Possible matches</b>
-                        {bank.candidates.map((other) => (
-                          <button
-                            key={other.id}
-                            className={s.choice}
-                            type="button"
-                            onClick={() =>
-                              save(`${item}/match`, { action: 'link', other: other.id })
-                            }
-                          >
-                            {other.account
-                              ? `${transactionTypes.transfer} · ${other.account}`
-                              : `Bill · ${other.name}`}
-                            <small>
-                              {other.account
-                                ? `${other.name} · ${other.date}`
-                                : `Due ${other.date}`}
-                            </small>
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          className={s.secondary}
-                          onClick={() => save(`${item}/match`)}
-                        >
-                          Ignore matches
-                        </button>
-                      </div>
-                    )}
-                    {bank.ignored && (
+            {bank.choice && !match ? (
+              <>
+                <div className={s.match}>
+                  <b>Previous match unavailable · Both transactions excluded</b>
+                </div>
+                <button type="button" className={s.secondary} onClick={() => save(`${item}/match`)}>
+                  Undo match
+                </button>
+              </>
+            ) : match ? (
+              <>
+                <div className={s.match}>
+                  <b>{match.account ? transactionTypes.transfer : 'Matched bill'}</b>
+                  <span>
+                    {match.name} ·{' '}
+                    {match.account ? `${match.account} · ${match.date}` : `Due ${match.date}`}
+                  </span>
+                  {!match.account && <span>{category(entry.category, month.catalog).label}</span>}
+                </div>
+                <button type="button" className={s.secondary} onClick={() => save(`${item}/match`)}>
+                  Undo match
+                </button>
+              </>
+            ) : (
+              <>
+                {bank.candidates && (
+                  <div className={s.match}>
+                    <b>Possible matches</b>
+                    {bank.candidates.map((other) => (
                       <button
+                        key={other.id}
+                        className={s.choice}
                         type="button"
-                        className={s.secondary}
-                        onClick={() => save(`${item}/match`, { action: 'automatic' })}
+                        onClick={() => save(`${item}/match`, { action: 'link', other: other.id })}
                       >
-                        Allow automatic matching again
+                        {other.account
+                          ? `${transactionTypes.transfer} · ${other.account}`
+                          : `Bill · ${other.name}`}
+                        <small>
+                          {other.account ? `${other.name} · ${other.date}` : `Due ${other.date}`}
+                        </small>
                       </button>
-                    )}
-                    <Dropdown
-                      label="Transaction type"
-                      name="kind"
-                      required
-                      placeholder="Choose transaction type"
-                      items={bankTypes(bank.credit)}
-                      value={kind}
-                      onChange={setKind}
-                    />
-                    {categorized && (
-                      <Dropdown
-                        label="Category"
-                        name="category"
-                        value={selectedCategory}
-                        onChange={setSelectedCategory}
-                        items={categoryItems(month.catalog, ['', ...Object.keys(month.catalog)])}
-                      />
-                    )}
-                    <button className={s.save} type="submit">
-                      Save transaction
+                    ))}
+                    <button
+                      type="button"
+                      className={s.secondary}
+                      onClick={() => save(`${item}/match`)}
+                    >
+                      Ignore matches
                     </button>
-                  </>
+                  </div>
                 )}
-                {error && (
-                  <p role="alert" className={s.error}>
-                    {error}
-                  </p>
+                {bank.ignored && (
+                  <button
+                    type="button"
+                    className={s.secondary}
+                    onClick={() => save(`${item}/match`, { action: 'automatic' })}
+                  >
+                    Allow automatic matching again
+                  </button>
                 )}
-              </fieldset>
-            </form>
-          )}
-          <Dialog.Close className={s.close} aria-label="Close" title="Close" disabled={saving}>
-            <X size={18} />
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+                <Dropdown
+                  label="Transaction type"
+                  name="kind"
+                  required
+                  placeholder="Choose transaction type"
+                  items={bankTypes(bank.credit)}
+                  value={kind}
+                  onChange={setKind}
+                />
+                {categorized && (
+                  <Dropdown
+                    label="Category"
+                    name="category"
+                    value={selectedCategory}
+                    onChange={setSelectedCategory}
+                    items={categoryItems(month.catalog, ['', ...Object.keys(month.catalog)])}
+                  />
+                )}
+                <button className={s.save} type="submit">
+                  Save transaction
+                </button>
+              </>
+            )}
+            {error && (
+              <p role="alert" className={s.error}>
+                {error}
+              </p>
+            )}
+          </fieldset>
+        </form>
+      )}
+    </Modal>
   )
 }

@@ -1,4 +1,4 @@
-.picker[role='dialog'] {
+.picker {
   display: flex;
   flex-direction: column;
 }

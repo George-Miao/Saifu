@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
-import { Dialog } from '@base-ui/react/dialog'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -22,11 +21,11 @@ import {
   Undo2,
   Unplug,
   Wallet,
-  X,
 } from 'lucide-react'
 import { api } from './api'
 import { Dropdown } from './Dropdown'
 import { IconButton } from './IconButton'
+import { Modal, useModal } from './Modal'
 import { useNumbers } from './Numbers'
 import type { Session } from './Session'
 import app from './App.module.css'
@@ -169,13 +168,13 @@ function BankDialog({
   change,
   saving,
   error,
-  close,
+  modal,
 }: {
   edit: Edit
   change: Change
   saving: boolean
   error: string
-  close: () => void
+  modal: ReturnType<typeof useModal>
 }) {
   const { money } = useNumbers()
   const { action } = edit
@@ -346,39 +345,28 @@ function BankDialog({
   }
 
   return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) close()
-      }}
+    <Modal
+      state={modal}
+      busy={saving}
+      className={s.dialog}
+      initialFocus={(type) => (type === 'touch' ? true : token.current)}
+      width={action === 'Review accounts' ? 580 : undefined}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className={editor.backdrop} />
-        <Dialog.Popup
-          className={`${editor.popup} ${s.dialog}`}
-          initialFocus={(type) => (type === 'touch' ? true : token.current)}
-          data-review={action === 'Review accounts'}
-        >
-          <Dialog.Title className={editor.title}>{title}</Dialog.Title>
-          <form onSubmit={save} autoComplete="off">
-            <fieldset disabled={saving}>
-              {fields}
-              {error && (
-                <p className={editor.error} role="alert">
-                  {error}
-                </p>
-              )}
-              <button className={editor.save} type="submit">
-                {saving ? 'Saving…' : submit}
-              </button>
-            </fieldset>
-          </form>
-          <Dialog.Close className={editor.close} disabled={saving} aria-label="Close" title="Close">
-            <X size={18} />
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <Modal.Title className={editor.title}>{title}</Modal.Title>
+      <form onSubmit={save} autoComplete="off">
+        <fieldset disabled={saving}>
+          {fields}
+          {error && (
+            <p className={editor.error} role="alert">
+              {error}
+            </p>
+          )}
+          <button className={editor.save} type="submit">
+            {saving ? 'Saving…' : submit}
+          </button>
+        </fieldset>
+      </form>
+    </Modal>
   )
 }
 
@@ -726,6 +714,7 @@ export function Accounts({ refresh, mcp }: { refresh: () => void; mcp: Session['
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [edit, setEdit] = useState<Edit>()
+  const modal = useModal(() => open())
   const [selections, setSelections] = useState(() => new Map<string, Set<string>>())
 
   useEffect(() => {
@@ -768,7 +757,7 @@ export function Accounts({ refresh, mcp }: { refresh: () => void; mcp: Session['
       })
       if (response.status === 204) {
         if (edit?.action === 'Review accounts') edit.accepted()
-        setEdit(undefined)
+        if (edit) modal.dismiss()
         setRevision((n) => n + 1)
         refresh()
         return
@@ -952,13 +941,7 @@ export function Accounts({ refresh, mcp }: { refresh: () => void; mcp: Session['
         />
       ))}
       {edit && (
-        <BankDialog
-          edit={edit}
-          change={change}
-          saving={saving}
-          error={error}
-          close={() => open()}
-        />
+        <BankDialog edit={edit} change={change} saving={saving} error={error} modal={modal} />
       )}
     </div>
   )

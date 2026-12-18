@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Drawer } from '@base-ui/react/drawer'
 import { useMediaQuery } from '@base-ui/react/unstable-use-media-query'
 import { useLocation } from 'wouter'
 import { useSearch } from 'wouter/use-browser-location'
@@ -35,6 +34,7 @@ import { ChoiceMenu } from './ChoiceMenu'
 import { Spending } from './Spending'
 import { GroupDialog } from './GroupDialog'
 import { IconButton } from './IconButton'
+import { Modal, useModal } from './Modal'
 import type { CategoryGroup, Entry, Month, TransactionOrder } from './ledger'
 import { useNumbers } from './Numbers'
 import type { BudgetSaved } from './useBudget'
@@ -137,6 +137,7 @@ export function Categories({
   const [history, setHistory] = useState<History | null>()
   const compact = useMediaQuery('(max-width: 900px)', { noSsr: true })
   const page = useRef<HTMLDivElement>(null)
+  const drawer = useModal(() => navigate(paths.Categories, { replace: true }))
   const detail = useRef<HTMLElement>(null)
   const listTitle = useRef<HTMLHeadingElement>(null)
   const budgeted = totals.budget > 0
@@ -350,23 +351,13 @@ export function Categories({
           </aside>
         ) : (
           selected && (
-            <Drawer.Root
-              defaultOpen
-              onOpenChangeComplete={(open) => {
-                if (!open) navigate(paths.Categories, { replace: true })
-              }}
+            <Modal
+              state={drawer}
+              drawer={{ container: page, key: selectedId }}
+              className={`${app.card} ${s.sheetBody}`}
             >
-              <Drawer.Portal container={page} className={s.layer}>
-                <Drawer.Backdrop className={s.backdrop} />
-                <Drawer.Viewport className={s.viewport}>
-                  <Drawer.Popup className={`${app.card} ${s.sheet}`}>
-                    <Drawer.Content className={s.sheetBody} key={selected.id}>
-                      {details()}
-                    </Drawer.Content>
-                  </Drawer.Popup>
-                </Drawer.Viewport>
-              </Drawer.Portal>
-            </Drawer.Root>
+              {details()}
+            </Modal>
           )
         )}
       </div>

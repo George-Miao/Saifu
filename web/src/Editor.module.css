@@ -1,48 +1,13 @@
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: light-dark(#14113755, #04041394);
-  backdrop-filter: blur(5px);
-  z-index: 5;
-  animation: veil 160ms ease-out;
-}
 .popup {
   --pad: 24px;
   --error: light-dark(#b2253d, #ff98a6);
-  position: fixed;
-  z-index: 6;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  box-sizing: border-box;
-  width: min(440px, 95vw);
-  max-height: 90dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
   padding: var(--pad);
-  border-radius: 24px;
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow:
-    var(--edge),
-    0 20px 80px #0a08283b;
-  animation: enter 240ms var(--ease);
-}
-@keyframes veil {
-  from {
-    opacity: 0;
-  }
 }
 @keyframes enter {
   from {
     opacity: 0;
     translate: 0 12px;
     scale: 0.98;
-  }
-}
-@keyframes sheet {
-  from {
-    translate: 0 100%;
   }
 }
 .title {
@@ -192,7 +157,7 @@
 .popup .close,
 .popup .transactionTitle > button {
   position: absolute;
-  top: var(--pad);
+  top: var(--top, var(--pad));
   right: var(--pad);
   width: 34px;
   height: 34px;
@@ -285,22 +250,8 @@
 @media (max-width: 580px) {
   .popup {
     --pad: 16px;
-    top: auto;
-    bottom: 0;
-    width: 100%;
-    transform: translateX(-50%);
+    --top: 8px;
+    padding-top: var(--top);
     padding-bottom: calc(18px + env(safe-area-inset-bottom));
-    border-radius: 24px 24px 0 0;
-    animation-name: sheet;
-    animation-duration: 280ms;
-  }
-  .popup::before {
-    content: '';
-    display: block;
-    margin: -6px auto 16px;
-    width: 38px;
-    height: 4px;
-    border-radius: 4px;
-    background: var(--line);
   }
 }

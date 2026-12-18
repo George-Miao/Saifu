@@ -1,12 +1,11 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
 import { saveCategory } from './api'
 import { category, categoryNameError } from './categories'
 import { categoryItems, EmojiPicker, readEmoji } from './CategoryFields'
 import { Dropdown } from './Dropdown'
 import { cents, dollars } from './Editor'
 import type { Month } from './ledger'
+import { Modal, useModal } from './Modal'
 import { AmountInput } from './Numbers'
 import s from './Editor.module.css'
 
@@ -20,6 +19,7 @@ type Props = {
 }
 
 export function CategoryDialog({ month, draft = 'budget', close, saved }: Props) {
+  const modal = useModal(close)
   const choose = draft === 'budget'
   const [previous, setPrevious] = useState(!choose && draft.existing ? draft.name : '')
   const [name, setName] = useState(choose ? '' : draft.name)
@@ -70,72 +70,59 @@ export function CategoryDialog({ month, draft = 'budget', close, saved }: Props)
     })
     setBusy(false)
     if (message) setError({ message })
-    else saved(next, previous || undefined)
+    else modal.dismiss(() => saved(next, previous || undefined))
   }
 
   return (
-    <Dialog.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop className={s.backdrop} />
-        <Dialog.Popup className={s.popup}>
-          <Dialog.Title className={s.title}>
-            {previous ? 'Edit category' : choose ? 'Set budget' : 'New category'}
-          </Dialog.Title>
-          <form noValidate onSubmit={submit} onChange={() => setError(null)}>
-            <fieldset disabled={busy}>
-              {choices.length > 1 && (
-                <Dropdown
-                  label="Category"
-                  items={choices}
-                  value={previous}
-                  onChange={(value) => {
-                    setPrevious(value)
-                    setName(value)
-                    setError(null)
-                  }}
-                />
-              )}
-              <label>
-                Category name
-                <input
-                  {...field('name')}
-                  autoComplete="off"
-                  required
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <EmojiPicker key={previous} current={savedEmoji ?? category(next).emoji} />
-              <label>
-                Budget for all months ($)
-                <AmountInput
-                  key={previous}
-                  {...field('amount')}
-                  autoComplete="off"
-                  placeholder="No budget"
-                  defaultValue={limit === undefined ? '' : dollars(limit)}
-                />
-              </label>
-              {error && (
-                <p id={errorId} role="alert" className={s.error}>
-                  {error.message}
-                </p>
-              )}
-              <button type="submit" className={s.save}>
-                {busy ? 'Saving...' : previous ? 'Save changes' : 'Add category'}
-              </button>
-            </fieldset>
-          </form>
-          <Dialog.Close className={s.close} aria-label="Close" title="Close" disabled={busy}>
-            <X size={18} />
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Modal state={modal} busy={busy}>
+      <Modal.Title className={s.title}>
+        {previous ? 'Edit category' : choose ? 'Set budget' : 'New category'}
+      </Modal.Title>
+      <form noValidate onSubmit={submit} onChange={() => setError(null)}>
+        <fieldset disabled={busy}>
+          {choices.length > 1 && (
+            <Dropdown
+              label="Category"
+              items={choices}
+              value={previous}
+              onChange={(value) => {
+                setPrevious(value)
+                setName(value)
+                setError(null)
+              }}
+            />
+          )}
+          <label>
+            Category name
+            <input
+              {...field('name')}
+              autoComplete="off"
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <EmojiPicker key={previous} current={savedEmoji ?? category(next).emoji} />
+          <label>
+            Budget for all months ($)
+            <AmountInput
+              key={previous}
+              {...field('amount')}
+              autoComplete="off"
+              placeholder="No budget"
+              defaultValue={limit === undefined ? '' : dollars(limit)}
+            />
+          </label>
+          {error && (
+            <p id={errorId} role="alert" className={s.error}>
+              {error.message}
+            </p>
+          )}
+          <button type="submit" className={s.save}>
+            {busy ? 'Saving...' : previous ? 'Save changes' : 'Add category'}
+          </button>
+        </fieldset>
+      </form>
+    </Modal>
   )
 }
