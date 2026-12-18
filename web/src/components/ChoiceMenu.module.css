@@ -37,16 +37,18 @@ button.trigger {
   z-index: 10;
 }
 .menu {
+  --inset: 8px;
+  --option-radius: 12px;
   min-width: 190px;
   width: max-content;
   max-height: var(--available-height);
   overflow-y: auto;
   background: var(--panel);
   color: var(--ink);
-  border-radius: 18px;
-  padding: 6px;
+  border: var(--inset) solid var(--panel);
+  border-radius: calc(var(--option-radius) + var(--inset));
   box-shadow:
-    var(--edge),
+    0 0 0 1px var(--line),
     0 18px 54px #0b09262b;
   outline: 0;
   transform-origin: var(--transform-origin);
@@ -60,7 +62,6 @@ button.trigger {
   max-width: var(--available-width);
   max-height: min(340px, var(--available-height));
   overscroll-behavior: contain;
-  scroll-padding-block: 6px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
 }
@@ -83,10 +84,13 @@ button.trigger {
   padding: 0 12px;
   font-weight: 620;
   font-size: 14px;
-  border-radius: 12px;
+  border-radius: var(--option-radius);
   cursor: pointer;
   outline: 0;
   user-select: none;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 .listbox .option {
   min-height: 42px;
