@@ -52,15 +52,20 @@
       }
     </style>
     <script>
-      // Honor a device override before the application and its styles load.
-      try {
-        const mode = localStorage.getItem('saifu.theme')
-        if (mode === 'dark' || mode === 'light') {
-          document.documentElement.dataset.theme = mode
-          const color = getComputedStyle(document.documentElement).backgroundColor
-          for (const bar of document.querySelectorAll('meta[name="theme-color"]')) bar.content = color
-        }
-      } catch {}
+      // Select the install colors before the app loads, including a saved device override.
+      {
+        let dark = matchMedia('(prefers-color-scheme: dark)').matches
+        try {
+          const mode = localStorage.getItem('saifu.theme')
+          if (mode === 'dark' || mode === 'light') {
+            dark = mode === 'dark'
+            document.documentElement.dataset.theme = mode
+            const color = getComputedStyle(document.documentElement).backgroundColor
+            for (const bar of document.querySelectorAll('meta[name="theme-color"]')) bar.content = color
+          }
+        } catch {}
+        if (dark) document.querySelector('link[rel="manifest"]').href = '/manifest-dark.webmanifest'
+      }
     </script>
   </head>
   <body>

@@ -139,6 +139,51 @@ test.describe('phone in dark mode', () => {
   })
 })
 
+test('browser and install colors follow system changes and saved appearance overrides', async ({
+  page,
+}) => {
+  const browser = await page.context().newCDPSession(page)
+  async function checkColors(theme: 'light' | 'dark') {
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    const { data } = await browser.send('Page.getAppManifest')
+    const { id, theme_color, background_color } = JSON.parse(data!)
+    const { bar, install, background } = await page.evaluate((color: string) => {
+      const bars = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+      const active = [...bars].find((meta) => matchMedia(meta.media).matches)
+      // Normalize the manifest's hex and the document's computed RGB to the same format.
+      const style = document.createElement('span').style
+      style.color = color
+      const install = style.color
+      style.color = active?.content ?? ''
+      return {
+        bar: style.color,
+        install,
+        background: getComputedStyle(document.documentElement).backgroundColor,
+      }
+    }, theme_color)
+    expect(bar).toBe(background)
+    expect(install).toBe(background)
+    expect(background_color).toBe(theme_color)
+    return id
+  }
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/')
+  const id = await checkColors('light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await checkColors('dark')).toBe(id)
+  await page.getByRole('button', { name: 'Appearance: System' }).click()
+  await page.getByRole('menuitemradio', { name: 'Light' }).click()
+  expect(await checkColors('light')).toBe(id)
+  await page.reload()
+  expect(await checkColors('light')).toBe(id)
+  await page.getByRole('button', { name: 'Appearance: Light' }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+  expect(await checkColors('dark')).toBe(id)
+})
+
 test('offline navigation gives an accessible recovery page, never a cached ledger', async ({
   page,
   context,
