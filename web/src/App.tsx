@@ -222,7 +222,6 @@ function LedgerApp({ session }: { session?: Session }) {
       </main>
       <footer>
         <Brand height={30} />
-        <small>{session ? `v${session.version}` : <Skeleton />}</small>
         <small>by Pop</small>
       </footer>
     </div>
