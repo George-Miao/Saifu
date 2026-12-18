@@ -1,62 +1,44 @@
-.members {
-  display: grid;
-  gap: 8px;
-}
 .line {
   display: flex;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
 }
-.members small,
-.choices p {
+.line small {
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
 }
-.choices {
-  max-height: clamp(132px, 24dvh, 224px);
-  overflow-y: auto;
-  border: 1px solid var(--line);
+fieldset label .members {
+  display: flex;
+  justify-content: space-between;
+  min-height: 46px;
+  padding: 8px;
+  gap: 8px;
+  border: var(--field-border);
   border-radius: 12px;
-  overflow-wrap: anywhere;
-}
-.choices p {
-  text-align: center;
-  margin: 14px;
-}
-.choices .member {
-  grid-template-columns: 18px auto minmax(0, 1fr) fit-content(42%);
-  align-items: center;
-  gap: 9px;
-  padding: 8px 12px;
-  min-height: 44px;
-  cursor: pointer;
-}
-.member + .member {
-  border-top: 1px solid var(--line);
-}
-.member:has(:disabled) {
   color: var(--muted);
-  cursor: default;
+  text-align: left;
+  font-weight: 500;
 }
-.member:has(:checked),
-.member:has(:enabled):hover {
+.members:enabled:hover {
+  border-color: var(--accent);
+}
+.members[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: inherit;
+}
+.selection span {
   background: var(--soft);
-}
-.member input[type='checkbox'] {
-  accent-color: var(--accent);
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  margin: 0;
-  cursor: inherit;
-}
-.member small {
-  text-align: right;
-}
-.emoji {
-  font: 19px/1 var(--emoji-font);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 fieldset .extra {
   grid-template-columns: minmax(0, 1fr) 39%;

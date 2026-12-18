@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import type { Meta, StoryContext, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { GroupDialog } from '@/components/category/GroupDialog'
 import { groupHref, paths } from '@/utils/routes'
-import { getMonth } from './fixtures/ledger'
 import { view, type Scenario } from './scenario'
 
 export default { title: 'Dialogs/Group' } satisfies Meta
@@ -32,20 +29,20 @@ function editor(group?: Group, interact?: Interaction, faults?: Scenario['faults
   }
 }
 
+async function pick(dialog: StoryContext['canvas'], user: StoryContext['userEvent']) {
+  const trigger = dialog.getByRole('button', { name: 'Choose categories' })
+  const body = within(trigger.ownerDocument.body)
+  await user.click(trigger)
+  return within(await body.findByRole('dialog', { name: 'Choose categories' }))
+}
+
 export const NewGroup: StoryObj = { ...editor() }
-const empty = view(paths.Categories, { month: 'empty' })
 export const NoCategories: StoryObj = {
-  ...empty,
-  render: function EmptyGroup() {
-    const [open, setOpen] = useState(true)
-    const close = () => setOpen(false)
-    return (
-      <>
-        {empty.render()}
-        {open && <GroupDialog month={getMonth('empty')} close={close} saved={close} />}
-      </>
-    )
-  },
+  ...editor(undefined, async (dialog, user) => {
+    const picker = await pick(dialog, user)
+    await picker.findByText('Add a category first.')
+  }),
+  ...view(paths.Categories, { month: 'empty' }),
 }
 export const EditGroup: StoryObj = { ...editor('Home') }
 export const FullyAllocated: StoryObj = { ...editor('Leisure') }
@@ -56,7 +53,8 @@ export const NoBudgets: StoryObj = {
 
 function search(query: string, group?: Group): StoryObj {
   return editor(group, async (dialog, user) => {
-    await user.type(dialog.getByRole('searchbox', { name: 'Search categories' }), query)
+    const picker = await pick(dialog, user)
+    await user.type(picker.getByRole('searchbox', { name: 'Search categories' }), query)
   })
 }
 
@@ -64,10 +62,22 @@ export const SelectedMember: StoryObj = { ...search('Utilities', 'Home') }
 export const BelongsToAnotherGroup: StoryObj = { ...search('Housing') }
 export const NoMatchingCategories: StoryObj = { ...search('Concerts') }
 
-const fillNewGroup: Interaction = async (dialog, user) => {
+const selectFood: Interaction = async (dialog, user) => {
   await user.type(dialog.getByRole('textbox', { name: 'Group name' }), 'Food')
-  await user.click(dialog.getByRole('checkbox', { name: /Dining/ }))
-  await user.click(dialog.getByRole('checkbox', { name: /Groceries/ }))
+  const picker = await pick(dialog, user)
+  await user.click(picker.getByRole('checkbox', { name: 'Dining' }))
+  await user.click(picker.getByRole('checkbox', { name: 'Groceries' }))
+  await waitFor(() => expect(picker.getByText('2 selected')).toBeVisible())
+}
+
+export const MultipleSelection: StoryObj = editor(undefined, selectFood)
+export const PhonePicker: StoryObj = { ...MultipleSelection, globals: phone }
+
+const fillNewGroup: Interaction = async (dialog, user) => {
+  const body = within(dialog.getByText('Group name').ownerDocument.body)
+  await selectFood(dialog, user)
+  await user.click(body.getByRole('button', { name: 'Done' }))
+  await dialog.findByText(/Groceries/)
   await user.type(dialog.getByRole('textbox', { name: extra }), '24.50')
 }
 

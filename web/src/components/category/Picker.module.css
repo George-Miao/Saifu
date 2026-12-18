@@ -35,17 +35,50 @@
 }
 .choices li button {
   flex: 1;
+  min-width: 0;
   gap: 12px;
   padding: 10px 12px;
   font-weight: 600;
   text-align: left;
   overflow-wrap: anywhere;
 }
-.choices li button > span {
+.emoji {
   font: 18px/1 var(--emoji-font);
 }
-.choices li button svg {
-  margin-left: auto;
+.name {
+  flex: 1;
+}
+.choices small,
+.footer {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.choices small {
+  text-align: right;
+  max-width: 42%;
+}
+.choices li button:disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+  opacity: 1;
+}
+.check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  transition:
+    background-color 160ms,
+    border-color 160ms;
+}
+[aria-checked='true'] .check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--panel);
 }
 .choices li a {
   flex: 0 0 44px;
@@ -53,7 +86,17 @@
   color: var(--muted);
 }
 .choices button[aria-pressed='true'],
-.choices :is(a, button):hover {
+.choices button[aria-checked='true'],
+.choices :is(a, button:enabled):hover {
   background: var(--soft);
   color: var(--accent);
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.footer button {
+  min-width: 110px;
 }

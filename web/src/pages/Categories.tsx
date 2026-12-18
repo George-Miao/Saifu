@@ -183,7 +183,6 @@ export function Categories({
     () => (ledger ? spendingRows(ledger.month, ledger.totals, last, order, showUncategorized) : []),
     [ledger, last, order, showUncategorized],
   )
-  const hasCategories = useMemo(() => !catalog || Object.keys(catalog).length > 0, [catalog])
   let selected: SpendingRow | undefined
   if (selectedId) {
     for (const row of rows) {
@@ -293,14 +292,12 @@ export function Categories({
     <>
       <div className={app.actions}>
         <IconButton icon={Wallet} label="Set budget" disabled={!ledger} onClick={setBudget} />
-        {hasCategories && (
-          <IconButton
-            icon={FolderPlus}
-            label="New group"
-            disabled={!ledger}
-            onClick={() => setGroup('new')}
-          />
-        )}
+        <IconButton
+          icon={FolderPlus}
+          label="New group"
+          disabled={!ledger}
+          onClick={() => setGroup('new')}
+        />
         <IconButton
           icon={Plus}
           label="New category"
@@ -400,6 +397,7 @@ export function Categories({
         <GroupDialog
           month={month}
           group={group === 'new' ? undefined : group}
+          refresh={refresh}
           close={() => setGroup(undefined)}
           saved={saved}
         />
