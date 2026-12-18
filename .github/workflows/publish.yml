@@ -1,14 +1,79 @@
-name: Publish container
+name: CI
 
-on: push
+on: [push, pull_request]
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  checks:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      STORYBOOK_DISABLE_TELEMETRY: '1'
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: saifu
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U saifu -d saifu"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@12.9.0
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: server
+
+      - name: Lint web, React and accessibility
+        run: pnpm --dir web lint
+      - name: Check application, stories and browser tests
+        run: pnpm --dir web check
+      - name: Test frontend units
+        run: pnpm --dir web test
+      - name: Build Storybook
+        run: pnpm --dir web build-storybook
+
+      - name: Check Rust formatting
+        working-directory: server
+        run: cargo fmt --all --check
+      - name: Check Rust workspace
+        working-directory: server
+        run: cargo check --locked --workspace --all-targets
+      - name: Lint Rust workspace
+        working-directory: server
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test Rust workspace with SQLite and PostgreSQL 19
+        working-directory: server
+        env:
+          SAIFU_TEST_POSTGRES: postgres://saifu:ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/saifu
+        run: LEDGER_PG_TEST_URL="$SAIFU_TEST_POSTGRES" cargo test --locked --workspace --all-targets -- --include-ignored
+
+      - name: Install Chromium
+        run: pnpm --dir web exec playwright install --with-deps --only-shell chromium
+      - name: Build Saifu and test HTTP, browser flows and WCAG accessibility
+        run: pnpm --dir web test:e2e
+
   publish:
-    if: ${{ !github.event.deleted }}
+    needs: checks
+    if: github.event_name == 'push' && !github.event.deleted
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
