@@ -652,7 +652,7 @@ svg {
   color: light-dark(#d25c34, #ffa775);
 }
 .app [data-over='true'],
-.attention {
+.overdue {
   color: var(--error);
 }
 .row {
@@ -700,8 +700,7 @@ svg {
   overflow-wrap: anywhere;
 }
 .name b,
-.name small,
-.attention {
+.name small {
   display: block;
 }
 .name b {
@@ -721,10 +720,111 @@ svg {
   max-width: 40%;
   overflow-wrap: anywhere;
 }
-.attention {
-  margin-top: 4px;
+.bill {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.billLine,
+.billDetails,
+.possible {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.billLine {
+  gap: 6px;
+  justify-content: space-between;
+}
+button.billLine {
+  width: 100%;
+  padding: 0;
+  gap: 6px;
+  font: inherit;
+  text-align: left;
+  border-radius: 6px;
+}
+button.billLine::after {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
+button.billLine:hover,
+button.billLine:focus-visible {
+  color: var(--accent);
+}
+button.billLine:active:not(:disabled) {
+  scale: none;
+}
+.billName,
+.billCategory {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.billName {
+  flex: 1;
+  letter-spacing: -0.02em;
+  font-weight: 670;
+}
+.billLine .value {
+  flex: none;
+  max-width: 65%;
+  white-space: normal;
+}
+small.billLine {
+  margin-top: 2px;
   font-size: 12px;
+}
+.billDetails {
+  min-width: 0;
+}
+.billDetails > span:not(:first-child)::before {
+  content: '·';
+  margin-inline: 5px;
+}
+.overdue {
   font-weight: 650;
+}
+.possible {
+  position: relative;
+  gap: 2px;
+  padding-block: 4px;
+  margin-block: -4px;
+  color: var(--accent);
+  font-weight: 620;
+}
+.possible:hover {
+  text-decoration: underline;
+}
+.repeat {
+  display: none;
+  margin-left: 6px;
+  color: var(--muted);
+}
+@container (max-width: 340px) {
+  .billDetails time + .billCategory {
+    display: none;
+  }
+}
+@container (max-width: 290px) {
+  .billLine:has(.possible) .frequency {
+    display: none;
+  }
+  .repeat {
+    display: inline;
+  }
+}
+@container (max-width: 210px) {
+  .possible svg {
+    display: none;
+  }
+  small.billLine {
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
 }
 button.iconButton {
   display: inline-grid;

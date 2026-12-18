@@ -2,35 +2,29 @@ import { useMemo, useState, type ReactNode } from 'react'
 import {
   BanknoteArrowDown,
   BanknoteArrowUp,
-  CalendarCheck,
   CalendarPlus,
   Repeat2,
   SlidersHorizontal,
   Wallet,
 } from 'lucide-react'
 import { CategoryDialog } from '@/components/category/Dialog'
-import { CategoryLink, type Tag } from '@/components/category/Link'
+import type { Tag } from '@/components/category/Link'
 import { CategoryPicker } from '@/components/category/Picker'
 import { IconButton } from '@/components/IconButton'
-import { useNumbers } from '@/components/Numbers'
 import { Payment } from '@/components/recurring/Payment'
+import { MatchingDialog, Schedules } from '@/components/recurring/Schedules'
 import { Classification } from '@/components/transaction/Classification'
 import { Editor, editorLabels } from '@/components/transaction/Editor'
 import { transactionTag, TransactionRow } from '@/components/transaction/List'
 import { Rules, type RuleDraft } from '@/components/transaction/Rules'
 import type { BudgetSaved } from '@/hooks/useBudget'
+import { useSchedules } from '@/hooks/useSchedules'
 import { Categories } from '@/pages/Categories'
 import { Dashboard } from '@/pages/Dashboard'
-import { Recurrings } from '@/pages/Recurrings'
+import { BillRow, Recurrings } from '@/pages/Recurrings'
 import { Transactions } from '@/pages/Transactions'
 import { category, categoryColor, type CategoryOrder } from '@/utils/categories'
-import {
-  frequencies,
-  type Entry,
-  type Ledger,
-  type ManualKind,
-  type TransactionOrder,
-} from '@/utils/ledger'
+import type { Entry, Ledger, ManualKind, TransactionOrder } from '@/utils/ledger'
 import type { Tab } from '@/utils/routes'
 import s from '@/styles/app.module.css'
 
@@ -47,7 +41,6 @@ const actionIcons = {
   expense: BanknoteArrowUp,
   bill: CalendarPlus,
 }
-const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 
 export function Monthly({
   ledger,
@@ -70,15 +63,15 @@ export function Monthly({
   budgetSaved: BudgetSaved
   refresh: () => void
 }) {
-  const { money } = useNumbers()
   const [error, setError] = useState(false)
   const [editor, setEditor] = useState<Mode>()
   const [payment, setPayment] = useState<Entry>()
   const [classification, setClassification] = useState<Entry>()
   const [assigning, setAssigning] = useState<Entry>()
   const [rules, setRules] = useState<RuleDraft | 'list'>()
-  const [schedules, setSchedules] = useState(false)
+  const [schedule, setSchedule] = useState<'list' | { id: string }>()
   const { month, today, totals } = ledger ?? {}
+  const schedules = useSchedules(tab === 'Recurrings' || schedule ? month : undefined, refresh)
   const tags = useMemo(
     () =>
       new Map(
@@ -103,7 +96,7 @@ export function Monthly({
     refresh()
   }
   function row(item: Entry) {
-    if (item.kind !== 'bill') {
+    if (item.kind !== 'bill' && !(tab === 'Recurrings' && item.dueDate)) {
       return (
         <TransactionRow
           item={item}
@@ -115,32 +108,17 @@ export function Monthly({
         />
       )
     }
-    const group = tag(item.category)
     return (
-      <div key={item.id} className={s.row}>
-        <CategoryLink tag={group} iconClass={s.badge} />
-        <div className={s.name}>
-          <b>{item.name}</b>
-          <small>
-            {group.name}
-            {tab !== 'Categories' &&
-              ` · Due ${shortDate.format(new Date(`${item.date}T12:00:00`))}`}
-            {item.frequency && ` · ${frequencies[item.frequency]}`}
-          </small>
-          {today && item.date < today && <span className={s.attention}>Overdue</span>}
-          {item.possiblePayment && (
-            <span className={s.attention}>Possible payment in Transactions</span>
-          )}
-        </div>
-        <b className={s.value}>{money(item.amount)}</b>
-        <IconButton
-          icon={CalendarCheck}
-          label={`Manage payment: ${item.name}`}
-          title="Manage payment"
-          tone="accent"
-          onClick={() => setPayment(item)}
-        />
-      </div>
+      <BillRow
+        key={item.id}
+        item={item}
+        group={tag(item.category)}
+        today={today}
+        dated={tab === 'Categories'}
+        openRule={setSchedule}
+        pay={setPayment}
+        viewMatch={setClassification}
+      />
     )
   }
   const dialogs = month && today && (
@@ -156,6 +134,13 @@ export function Monthly({
             close={closeEditor}
             saved={savedEditor}
           />
+        )
+      )}
+      {schedule === 'list' ? (
+        <Schedules state={schedules} catalog={month.catalog} close={() => setSchedule(undefined)} />
+      ) : (
+        schedule && (
+          <MatchingDialog id={schedule.id} state={schedules} close={() => setSchedule(undefined)} />
         )
       )}
       {payment && (
@@ -238,7 +223,7 @@ export function Monthly({
             label="Manage Recurrings"
             icon={Repeat2}
             disabled={!ledger}
-            onClick={() => setSchedules(true)}
+            onClick={() => setSchedule('list')}
           />
         )}
         {tab === 'Transactions' && (
@@ -264,13 +249,7 @@ export function Monthly({
       ) : tab === 'Transactions' ? (
         <Transactions {...entries} sort={{ value: order, onChange: onOrderChange }} />
       ) : (
-        <Recurrings
-          {...entries}
-          managing={schedules}
-          close={() => setSchedules(false)}
-          saved={refresh}
-          open={setClassification}
-        />
+        <Recurrings {...entries} schedules={schedules} />
       )}
     </>
   )

@@ -1,11 +1,11 @@
 import type { Matching, ScheduleDraft } from '@/components/recurring/Matching'
+import type { Schedule, ScheduleEdit } from '@/hooks/useSchedules'
 import type { Entry, Month } from '@/utils/ledger'
 import { entries, today } from './ledger'
 
 export type ScheduleScenario = 'full' | 'empty' | 'confirmed' | 'suggestions' | 'busy'
 export type RuleScenario = 'full' | 'empty' | 'recent' | 'paged' | 'changed'
 
-type Schedule = ScheduleDraft & { id: string; status: 'active' | 'paused' | 'archived' }
 type Rule = {
   id: string
   merchant: string
@@ -186,7 +186,7 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
     }
   }
 
-  return async (request: Request, id: string, action: string) => {
+  return async (request: Request, id: string) => {
     if (!id && request.method === 'GET') {
       return Response.json({
         schedules: schedules.sort((a, b) => a.name.localeCompare(b.name)),
@@ -209,11 +209,17 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
     }
     const bill = schedules.find((item) => item.id === id)
     if (request.method !== 'PUT' || !bill || bill.status === 'archived') return missing()
-    if (action === 'matching') {
-      bill.matching = await request.json()
+    const change: { action: 'pause' | 'resume' | 'archive' } | ({ action: 'edit' } & ScheduleEdit) =
+      await request.json()
+    if (change.action === 'edit') {
+      bill.amount = change.amount
+      bill.matching = change.matching
+      for (const item of month.entries) {
+        if (item.kind === 'bill' && item.id.startsWith(`${id}:`)) item.amount = bill.amount
+      }
+      for (const item of paused.get(id) ?? []) item.amount = bill.amount
       return saved()
     }
-    const change: { action: 'pause' | 'resume' | 'archive' } = await request.json()
     if (change.action === 'resume') {
       if (bill.status !== 'paused') return missing()
       bill.status = 'active'
@@ -450,7 +456,7 @@ export function createRecurrings(
   const rule = ruleApi(month, rules)
   return (request: Request) => {
     const [, , area, key, id, action] = new URL(request.url).pathname.split('/')
-    if (area === 'schedules') return schedule(request, key, id)
+    if (area === 'schedules') return schedule(request, key)
     if (area === 'banks' && key === 'rules') return rule(request, id, action)
     return missing()
   }

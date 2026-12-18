@@ -1,9 +1,11 @@
 .entries {
   container-type: inline-size;
-  margin-inline-end: calc(7px - var(--pad));
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content 34px;
   column-gap: 8px;
+}
+.entries:has(> .row) {
+  margin-inline-end: calc(7px - var(--pad));
 }
 .entries > * {
   grid-column: 1 / -1;

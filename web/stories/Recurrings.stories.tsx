@@ -110,16 +110,15 @@ export const ChangingStatus: StoryObj = { ...change('Pause', 'loading') }
 export const StatusRejected: StoryObj = { ...change('Resume', 409) }
 export const StatusNotConfirmed: StoryObj = { ...change('Archive', 'offline') }
 
-const saveMatching = 'Save matching rules'
+const saveMatching = 'Save changes'
 const power = entries.overdue.name
 function matching(bill: string, step?: Step, fault?: Fault): StoryObj {
   return manage(
     async (dialog, user, body) => {
-      await user.click(
-        await dialog.findByRole('button', { name: `Edit matching rules for ${bill}` }),
-      )
-      await dialog.findByRole('button', { name: saveMatching })
-      if (step) await step(dialog, user, body)
+      await user.click(await dialog.findByRole('button', { name: `Edit recurring rule for ${bill}` }))
+      const editor = within(await body.findByRole('dialog', { name: 'Recurring rule' }))
+      await editor.findByRole('button', { name: saveMatching })
+      if (step) await step(editor, user, body)
     },
     { faults: fault ? { 'PUT *': fault } : undefined },
   )
@@ -138,9 +137,8 @@ export const MatchingReset: StoryObj = {
 
 function invalidMatch(name: string, value: string): StoryObj {
   return matching(power, async (dialog, user) => {
-    const reveal = dialog.queryAllByTitle('Reveal and edit')
-    if (name.endsWith('($)') && reveal.length)
-      await user.click(reveal[name.startsWith('Minimum') ? 0 : 1])
+    const field = dialog.getByLabelText(name)
+    if (field.tagName === 'BUTTON') await user.click(field)
     const input = await dialog.findByRole('textbox', { name })
     await user.clear(input)
     if (value) await user.paste(value)
@@ -149,6 +147,7 @@ function invalidMatch(name: string, value: string): StoryObj {
   })
 }
 
+export const InvalidAmount: StoryObj = { ...invalidMatch('Expected amount ($)', '0') }
 export const InvalidMatchDays: StoryObj = { ...invalidMatch('Days before or after due date', '32') }
 export const MissingMinimum: StoryObj = { ...invalidMatch('Minimum ($)', '') }
 export const InvalidMaximum: StoryObj = { ...invalidMatch('Maximum ($)', '0') }
@@ -160,12 +159,17 @@ export const NamePatternTooLong: StoryObj = {
 function submitMatching(fault?: Fault): StoryObj {
   return matching(
     power,
-    async (dialog, user) => {
+    async (dialog, user, body) => {
+      const amount = dialog.getByLabelText('Expected amount ($)')
+      if (amount.tagName === 'BUTTON') await user.click(amount)
+      const input = dialog.getByRole('textbox', { name: 'Expected amount ($)' })
+      await user.clear(input)
+      await user.type(input, '98.15')
       const days = dialog.getByLabelText('Days before or after due date')
       await user.clear(days)
       await user.type(days, '5')
       await user.click(dialog.getByRole('button', { name: saveMatching }))
-      if (!fault) await dialog.findByRole('button', { name: `Edit matching rules for ${power}` })
+      if (!fault) await body.findByRole('button', { name: `Edit recurring rule for ${power}` })
       else if (fault === 'loading') await dialog.findByText('Saving...')
       else await dialog.findByRole('alert')
     },

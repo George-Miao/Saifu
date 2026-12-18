@@ -168,6 +168,12 @@ function LedgerApp({ session }: { session?: Session }) {
       <Header tab={tab} session={session} logout={logout} />
       <main aria-busy={!session || (tab !== 'Accounts' && !failed && !ledger)}>
         {logoutError && <p role="alert">Could not sign out. Try again.</p>}
+        {tab !== 'Accounts' && failed && (
+          <div className={s.card} role="alert">
+            {ledger ? 'Could not refresh your ledger.' : 'Cannot reach your ledger.'}{' '}
+            <button onClick={refresh}>Try again</button>
+          </div>
+        )}
         {tab !== 'Accounts' && (
           <div className={s.month} key={`month:${tab}`}>
             <button
@@ -197,23 +203,21 @@ function LedgerApp({ session }: { session?: Session }) {
         )}
         {tab === 'Accounts' ? (
           <Accounts ready={!!session} refresh={refresh} />
-        ) : failed ? (
-          <div className={s.card} role="alert">
-            Cannot reach your ledger. <button onClick={refresh}>Try again</button>
-          </div>
         ) : (
-          <Monthly
-            key={tab}
-            ledger={ledger}
-            period={key}
-            tab={tab}
-            order={order}
-            onOrderChange={setOrder}
-            categoryOrder={categoryOrder}
-            onCategoryOrderChange={setCategoryOrder}
-            budgetSaved={budgetSaved}
-            refresh={refresh}
-          />
+          (!failed || ledger) && (
+            <Monthly
+              key={tab}
+              ledger={ledger}
+              period={key}
+              tab={tab}
+              order={order}
+              onOrderChange={setOrder}
+              categoryOrder={categoryOrder}
+              onCategoryOrderChange={setCategoryOrder}
+              budgetSaved={budgetSaved}
+              refresh={refresh}
+            />
+          )
         )}
       </main>
       <footer>

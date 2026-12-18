@@ -153,24 +153,24 @@ export function useMatching(initial?: Matching, matchDays?: number) {
           }}
         />
       </div>
-      {amount === 'range' && (
+      <div className={rules.optional} inert={amount !== 'range'}>
         <div className={rules.pair}>
           <label>
             Minimum ($)
-            <AmountInput {...input('matchMin', min, setMin)} required />
+            <AmountInput {...input('matchMin', min, setMin)} required={amount === 'range'} />
           </label>
           <label>
             Maximum ($)
-            <AmountInput {...input('matchMax', max, setMax)} required />
+            <AmountInput {...input('matchMax', max, setMax)} required={amount === 'range'} />
           </label>
         </div>
-      )}
-      {name !== 'any' && (
+      </div>
+      <div className={rules.optional} inert={name === 'any'}>
         <label>
           Name to match (optional)
           <input {...input('matchPattern', pattern, setPattern)} placeholder="Use bill name" />
         </label>
-      )}
+      </div>
       {error && (
         <p id={errorId} role="alert" className={s.error}>
           {error.message}

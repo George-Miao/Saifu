@@ -1,28 +1,138 @@
-import { CalendarCheck, CalendarDays, ChevronRight, Link2, Plus } from 'lucide-react'
+import {
+  ArrowUpRight,
+  CalendarCheck,
+  CalendarDays,
+  ChevronRight,
+  Link2,
+  Plus,
+  Repeat2,
+} from 'lucide-react'
 import { Link } from 'wouter'
 import { Card } from '@/components/Card'
-import { CategoryLink } from '@/components/category/Link'
+import { CategoryLink, type Tag } from '@/components/category/Link'
 import { IconButton } from '@/components/IconButton'
 import { useNumbers } from '@/components/Numbers'
-import { Schedules } from '@/components/recurring/Schedules'
+import { Suggestions } from '@/components/recurring/Schedules'
 import { Skeleton, SkeletonRows } from '@/components/Skeleton'
 import { editorLabels } from '@/components/transaction/Editor'
+import type { ScheduleState } from '@/hooks/useSchedules'
 import type { MonthlyEntries } from '@/pages/Monthly'
-import { transactionName, type Entry } from '@/utils/ledger'
+import { frequencies, transactionName, type Entry } from '@/utils/ledger'
 import { paths } from '@/utils/routes'
 import s from '@/styles/app.module.css'
 
-type PaymentActions = { addBill: () => void } | { open: (item: Entry) => void }
+const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
+const dateLabel = (date: string) => shortDate.format(new Date(`${date}T12:00:00`))
+
+export function BillRow({
+  item,
+  group,
+  today,
+  dated,
+  openRule,
+  pay,
+  viewMatch,
+}: {
+  item: Entry
+  group: Tag
+  today?: string
+  dated: boolean
+  openRule: (schedule: { id: string }) => void
+  pay: (item: Entry) => void
+  viewMatch: (item: Entry) => void
+}) {
+  const { money } = useNumbers()
+  const { bank, date, dueDate } = item
+  // Matched payments keep the original schedule:due-date ID on the bill counterpart.
+  const occurrence = bank?.matched?.id ?? item.id
+  const separator = occurrence.indexOf(':')
+  const id = separator > 0 ? occurrence.slice(0, separator) : undefined
+  const name = bank?.nickname ?? bank?.matched?.name ?? item.name
+  const amount = money(item.amount)
+  const overdue = !dueDate && today && date < today
+  const frequency = item.frequency && frequencies[item.frequency]
+  const Heading = id ? 'button' : 'div'
+  return (
+    <div className={s.row}>
+      <CategoryLink tag={group} iconClass={s.badge} />
+      <div className={s.bill}>
+        <Heading
+          className={s.billLine}
+          aria-label={id ? `Recurring rule for ${name}, ${amount}` : undefined}
+          aria-haspopup={id ? 'dialog' : undefined}
+          title={id ? `Open recurring rule for ${name}` : name}
+          onClick={id ? () => openRule({ id }) : undefined}
+        >
+          <b className={s.billName}>
+            {name}
+            {item.possiblePayment && frequency && (
+              <span className={s.repeat} role="img" aria-label={frequency} title={frequency}>
+                <Repeat2 size={14} aria-hidden />
+              </span>
+            )}
+          </b>
+          <b className={s.value}>{amount}</b>
+        </Heading>
+        <small className={s.billLine}>
+          <span className={s.billDetails}>
+            {dueDate ? (
+              <time dateTime={date}>
+                Paid {dateLabel(date)}
+                {date !== dueDate && ` · Due ${dateLabel(dueDate)}`}
+              </time>
+            ) : (
+              (!dated || overdue) && (
+                <time dateTime={date} className={overdue ? s.overdue : undefined}>
+                  {overdue ? 'Overdue' : 'Due'}
+                  {!dated && ` ${dateLabel(date)}`}
+                </time>
+              )
+            )}
+            <span className={s.billCategory}>{group.name}</span>
+            {!dueDate && frequency && <span className={s.frequency}>{frequency}</span>}
+          </span>
+          {item.possiblePayment && (
+            <Link
+              className={s.possible}
+              href={paths.Transactions}
+              title="Check possible payment in Transactions"
+              aria-label={`Possible match for ${item.name} in Transactions`}
+            >
+              Possible match <ArrowUpRight size={14} aria-hidden />
+            </Link>
+          )}
+        </small>
+      </div>
+      {!dueDate ? (
+        <IconButton
+          icon={CalendarCheck}
+          label={`Manage payment: ${item.name}`}
+          title="Manage payment"
+          tone="accent"
+          onClick={() => pay(item)}
+        />
+      ) : (
+        bank?.matched && (
+          <IconButton
+            icon={Link2}
+            tone="accent"
+            label={`View match: ${transactionName(item)}`}
+            title="View match"
+            onClick={() => viewMatch(item)}
+          />
+        )
+      )}
+    </div>
+  )
+}
 
 export function Upcoming({
   ledger,
-  tag,
   renderEntry,
-  ...actions
-}: MonthlyEntries & PaymentActions) {
-  const { money } = useNumbers()
+  addBill,
+}: MonthlyEntries & { addBill?: () => void }) {
   const { bills = [], payments = [] } = ledger?.totals ?? {}
-  const dashboard = 'addBill' in actions
+  const dashboard = !!addBill
   return (
     <Card
       title={dashboard ? 'Upcoming' : 'Expected This Month'}
@@ -37,7 +147,7 @@ export function Upcoming({
           <div>
             <b>{payments.length ? 'All paid' : 'No upcoming payments'}</b>
             {dashboard && (
-              <button className={s.add} onClick={() => actions.addBill()}>
+              <button className={s.add} onClick={addBill}>
                 <Plus size={16} /> {editorLabels.bill}
               </button>
             )}
@@ -45,31 +155,7 @@ export function Upcoming({
         </div>
       )}
       {(dashboard ? bills.slice(0, 3) : bills).map(renderEntry)}
-      {!dashboard &&
-        payments.map((item) => {
-          const group = tag(item.category)
-          return (
-            <div className={s.row} key={item.id}>
-              <CategoryLink tag={group} iconClass={s.badge} />
-              <div className={s.name}>
-                <b>{item.bank?.nickname ?? item.bank?.matched?.name ?? item.name}</b>
-                <small>
-                  {group.name} · Due {item.dueDate} · Paid {item.date}
-                </small>
-              </div>
-              <b className={s.value}>{money(item.amount)}</b>
-              {item.bank?.matched && (
-                <IconButton
-                  icon={Link2}
-                  tone="accent"
-                  label={`View match: ${transactionName(item)}`}
-                  title="View match"
-                  onClick={() => actions.open(item)}
-                />
-              )}
-            </div>
-          )
-        })}
+      {!dashboard && payments.map(renderEntry)}
       {dashboard &&
         bills.length > 0 &&
         (bills.length > 3 ? (
@@ -77,7 +163,7 @@ export function Upcoming({
             View all upcoming payments <ChevronRight size={16} />
           </Link>
         ) : (
-          <button className={s.add} onClick={() => actions.addBill()}>
+          <button className={s.add} onClick={addBill}>
             <Plus size={16} /> {editorLabels.bill}
           </button>
         ))}
@@ -85,14 +171,7 @@ export function Upcoming({
   )
 }
 
-type Props = MonthlyEntries & {
-  managing: boolean
-  close: () => void
-  saved: () => void
-  open: (item: Entry) => void
-}
-
-export function Recurrings({ managing, close, saved, ...entries }: Props) {
+export function Recurrings({ schedules, ...entries }: MonthlyEntries & { schedules: ScheduleState }) {
   const { money } = useNumbers()
   const { ledger } = entries
   const totals = ledger?.totals
@@ -112,7 +191,7 @@ export function Recurrings({ managing, close, saved, ...entries }: Props) {
             )}
           </div>
         </section>
-        <Schedules ledger={ledger} managing={managing} saved={saved} close={close} />
+        <Suggestions ledger={ledger} state={schedules} />
       </div>
       <Upcoming {...entries} />
     </div>
