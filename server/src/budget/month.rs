@@ -433,6 +433,9 @@ fn entries(
         .map(Entry::scheduled);
     let mut entries: Vec<_> = manual.chain(imported).chain(scheduled).collect();
     matches::resolve(&mut entries, today, ledger.options);
+    // Deleted rules can still supply a confirmed link. If the charge was
+    // corrected or hidden, its unmatched counterpart must not reserve money.
+    entries.retain(|e| e.kind != "bill" || e.frequency.is_some() || !e.id.contains(':'));
     entries
 }
 

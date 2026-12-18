@@ -46,7 +46,8 @@ export function BillRow({
   // Matched payments keep the original schedule:due-date ID on the bill counterpart.
   const occurrence = bank?.matched?.id ?? item.id
   const separator = occurrence.indexOf(':')
-  const id = separator > 0 ? occurrence.slice(0, separator) : undefined
+  // Payments keep their original IDs even after the recurring rule is deleted.
+  const id = item.frequency && separator > 0 ? occurrence.slice(0, separator) : undefined
   const name = bank?.nickname ?? bank?.matched?.name ?? item.name
   const amount = money(item.amount)
   const overdue = !dueDate && today && date < today

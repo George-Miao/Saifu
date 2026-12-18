@@ -353,6 +353,41 @@ async fn contract(db: Store) {
         project(&db, "2000-12-31", "2000-12-31").await[0].due,
         "2000-12-31"
     );
+    let remove = || Request::delete(format!("/api/schedules/{id}"));
+    assert_eq!(
+        write(&app, remove(), Value::Null).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(list(&app).await["schedules"], json!([]));
+    assert_eq!(
+        write(&app, remove(), Value::Null).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        write(&app, status(), json!({"action":"resume"})).await,
+        StatusCode::NOT_FOUND
+    );
+    assert!(project(&db, "2000-12-01", "2000-12-31").await.is_empty());
+    let stale = crate::budget::tests::snapshot(&app, "9999-11").await;
+    assert_eq!(stale["entries"], json!([]));
+    assert_eq!(
+        write(
+            &app,
+            put("2000-12-31", "pay"),
+            json!({"paidOn":"2000-12-30"})
+        )
+        .await,
+        StatusCode::NOT_FOUND
+    );
+    let recorded = project(&db, "2000-02-01", "2000-02-29").await;
+    assert_eq!(recorded[0].paid_on.as_deref(), Some("2001-09-09"));
+    assert!(recorded[0].reviewed);
+    assert!(recorded[0].frequency.is_none());
+    assert_eq!(
+        write(&app, put("2000-02-29", "review"), json!({"reviewed":false})).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!project(&db, "2000-02-29", "2000-02-29").await[0].reviewed);
     suggestions(&app, &ledger).await;
     matching(ledger.clone()).await;
     edit_details(&app, &db).await;
@@ -626,4 +661,25 @@ async fn suggestions(app: &Router, ledger: &Ledger) {
         list(app).await["suggestions"],
         json!([before["suggestions"][1]])
     );
+    let dismiss = || Request::put("/api/schedules/dismiss");
+    let saved = list(app).await;
+    for invalid in [
+        json!({"name":"","amount":600}),
+        json!({"name":"BUS","amount":0}),
+    ] {
+        assert_eq!(
+            write(app, dismiss(), invalid).await,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    assert_eq!(list(app).await, saved);
+    for label in [" Bus ", "BUS"] {
+        assert_eq!(
+            write(app, dismiss(), json!({"name":label,"amount":600})).await,
+            StatusCode::NO_CONTENT
+        );
+        let after = list(app).await;
+        assert_eq!(after["suggestions"], json!([]));
+        assert_eq!(after["schedules"], saved["schedules"]);
+    }
 }

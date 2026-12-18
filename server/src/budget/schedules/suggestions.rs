@@ -26,6 +26,7 @@ struct Sample {
 pub(super) fn detect(
     schedules: &[Schedule],
     history: Vec<Row>,
+    dismissed: Vec<Row>,
     today: Date,
     days: i64,
 ) -> Vec<Bill> {
@@ -58,6 +59,9 @@ pub(super) fn detect(
                 }
             }
         }
+    }
+    for mut row in dismissed {
+        samples.remove(&(row.text(), row.number()));
     }
     let mut rules = Vec::new();
     for schedule in schedules {

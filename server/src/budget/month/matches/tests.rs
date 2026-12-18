@@ -554,4 +554,46 @@ async fn overlapping_occurrences(app: &Router) {
     let history = history(app, "2020-01").await;
     assert_eq!(history["2020-02"]["Transport"], 803);
     assert!(history["2020-01"]["Transport"].is_null());
+
+    // Removing the rule must not orphan the confirmed cross-month payment.
+    let (id, _) = occurrence.split_once(':').unwrap();
+    save(
+        app,
+        Request::put(format!("/api/schedules/{id}")),
+        json!({"action":"edit","name":"Updated ticket","start":"2021-03-02",
+            "amount":700,"frequency":"yearly","category":"Transport","matching":{}}),
+    )
+    .await;
+    let renamed = snapshot(app, "2020-02").await;
+    assert_eq!(
+        entry(&renamed, "metro")["bank"]["matched"]["id"],
+        occurrence
+    );
+    save(
+        app,
+        Request::delete(format!("/api/schedules/{id}")),
+        Value::Null,
+    )
+    .await;
+    let deleted = snapshot(app, "2020-02").await;
+    let payment = entry(&deleted, "metro");
+    assert_eq!(payment["dueDate"], "2020-02-01");
+    assert_eq!(payment["bank"]["matched"]["id"], occurrence);
+    assert_eq!(payment["category"], "Transport");
+    assert!(payment["frequency"].is_null());
+    save(
+        app,
+        Request::delete("/api/banks/items/metro/match"),
+        Value::Null,
+    )
+    .await;
+    assert!(
+        snapshot(app, "2020-02").await["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let unlinked = snapshot(app, "2020-01").await;
+    assert_eq!(entry(&unlinked, "metro")["amount"], 803);
+    assert!(entry(&unlinked, "metro")["dueDate"].is_null());
 }

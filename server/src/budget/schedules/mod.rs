@@ -31,7 +31,8 @@ mod tests;
 pub(super) fn router() -> Router<Ledger> {
     Router::new()
         .route("/api/schedules", get(list).post(create))
-        .route("/api/schedules/{id}", put(change))
+        .route("/api/schedules/dismiss", put(dismiss))
+        .route("/api/schedules/{id}", put(change).delete(remove))
         .route("/api/schedules/{id}/matching", put(matching::change))
         .route("/api/schedules/{id}/category", put(actions::categorize))
         .route("/api/schedules/{id}/skip", put(actions::skip))
@@ -91,6 +92,7 @@ async fn list(State(ledger): State<Ledger>) -> Result<impl IntoResponse, Error> 
     let mut reads = vec![sql!("budget/schedules/list", [],)];
     if ledger.options.suggest_bills {
         reads.push(suggestions::history(today));
+        reads.push(sql!("budget/schedules/dismissed", []));
     }
     let mut results = ledger.db.run(reads).await?.into_iter();
     let schedules = results
@@ -104,10 +106,12 @@ async fn list(State(ledger): State<Ledger>) -> Result<impl IntoResponse, Error> 
         })
         .collect::<Vec<_>>();
     let match_days = ledger.options.match_days;
-    let suggestions = results
-        .next()
-        .map(|history| suggestions::detect(&schedules, history, today, match_days))
-        .unwrap_or_default();
+    let suggestions = match (results.next(), results.next()) {
+        (Some(history), Some(dismissed)) => {
+            suggestions::detect(&schedules, history, dismissed, today, match_days)
+        }
+        _ => Vec::new(),
+    };
     Ok((
         [(CACHE_CONTROL, "no-store")],
         Json(List {
@@ -116,6 +120,29 @@ async fn list(State(ledger): State<Ledger>) -> Result<impl IntoResponse, Error> 
             match_days,
         }),
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Dismissal {
+    name: String,
+    amount: i64,
+}
+
+async fn dismiss(
+    State(ledger): State<Ledger>,
+    Json(item): Json<Dismissal>,
+) -> Result<StatusCode, Error> {
+    validate_amount(item.amount)?;
+    let label = name(&item.name)?.to_lowercase();
+    ledger
+        .db
+        .run(vec![sql!(
+            "budget/schedules/dismiss",
+            [Text(label), Integer(item.amount)]
+        )])
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create(State(ledger): State<Ledger>, Json(bill): Json<Bill>) -> Result<StatusCode, Error> {
@@ -255,6 +282,23 @@ async fn change(
         .await?;
     if rows.is_empty() {
         return Err(Error::NotFound("No schedule available for that change"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove(State(ledger): State<Ledger>, Path(id): Path<String>) -> Result<StatusCode, Error> {
+    // The activation periods define the rule. Settled occurrences can still
+    // reference the schedule after its last period has been removed.
+    let results = ledger
+        .db
+        .run(vec![
+            sql!("budget/schedules/remove_periods", [Text(id.clone())]),
+            sql!("budget/schedules/remove_open", [Text(id.clone())]),
+            sql!("budget/schedules/remove", [Text(id)]),
+        ])
+        .await?;
+    if results[0].is_empty() {
+        return Err(Error::NotFound("Recurring rule not found"));
     }
     Ok(StatusCode::NO_CONTENT)
 }

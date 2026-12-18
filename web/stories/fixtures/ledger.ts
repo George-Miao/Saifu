@@ -133,6 +133,7 @@ export const entries = {
     {
       ...entry('stream-charge', 'Streambox', stream.amount, 4, 'Subscriptions'),
       dueDate: stream.date,
+      frequency: stream.frequency,
     },
     {
       matched: { id: stream.id, name: stream.name, date: stream.date },

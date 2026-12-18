@@ -292,6 +292,7 @@ pub(super) fn resolve(entries: &mut Vec<Entry>, today: &str, options: Options) {
         } else {
             charge.due_date = Some(std::mem::take(&mut target.date));
             charge.category = std::mem::take(&mut target.category);
+            charge.frequency = target.frequency.take();
             settled.push(other);
         }
     }
