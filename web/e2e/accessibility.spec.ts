@@ -54,6 +54,46 @@ for (const [path, title] of [
   })
 }
 
+test('recategorizing is saved independently of the optional exact rule', async ({
+  page,
+  request,
+}) => {
+  await addPurchase(request)
+  await expect(
+    await request.put('/api/categories', { data: { name: 'Travel', limit: 5000 } }),
+  ).toBeOK()
+  await page.goto('/transactions')
+  const tag = page.getByRole('button', { name: /Change category for Bus pass/ })
+  const picker = page.getByRole('dialog', { name: 'Choose category' })
+  const offer = page.getByRole('region', { name: 'Rule suggestions' })
+  await tag.click()
+  await picker.getByRole('button', { name: 'Transit', exact: true }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(offer.getByRole('button')).toHaveCount(0)
+
+  await tag.click()
+  await picker.getByRole('button', { name: 'Travel', exact: true }).click()
+  await expect(offer).toContainText('Bus pass')
+  await expect(offer).toContainText('Travel')
+  await audit(page)
+  await offer.getByRole('button', { name: 'Dismiss rule suggestion' }).click()
+  await expect(tag).toHaveAccessibleName(/Travel/)
+  expect((await (await request.get('/api/banks/rules')).json()).rules).toEqual([])
+
+  await tag.click()
+  await picker.getByRole('button', { name: 'Transit', exact: true }).click()
+  await offer.getByRole('button', { name: 'Create rule' }).click()
+  const rule = page.getByRole('dialog', { name: 'New rule' })
+  await expect(rule.getByLabel('Transaction name')).toHaveValue('Bus pass')
+  await expect(rule.getByLabel('Match type')).toHaveText('Exact Match')
+  await expect(rule.getByLabel('Category', { exact: true })).toContainText('Transit')
+  await rule.getByRole('button', { name: 'Create rule' }).click()
+  await expect(page.getByRole('status')).toContainText('Rule saved')
+  expect((await (await request.get('/api/banks/rules')).json()).rules).toMatchObject([
+    { merchant: 'Bus pass', category: 'Transit', exact: true, kind: 'expense' },
+  ])
+})
+
 test('keyboard users can correct a described amount error and dismiss back to the opener', async ({
   page,
 }) => {
@@ -89,6 +129,27 @@ test.describe('phone in dark mode', () => {
     hasTouch: true,
     isMobile: true,
     colorScheme: 'dark',
+  })
+
+  test('a rule can be started after a transaction moves out of the open category drawer', async ({
+    page,
+    request,
+  }) => {
+    await addPurchase(request)
+    await expect(
+      await request.put('/api/categories', { data: { name: 'Travel', limit: 5000 } }),
+    ).toBeOK()
+    await page.goto('/categories?category=Transit')
+    await page.getByRole('button', { name: /Change category for Bus pass/ }).tap()
+    const picker = page.getByRole('dialog', { name: 'Choose category' })
+    await picker.getByRole('button', { name: 'Travel', exact: true }).tap()
+    const offer = page.getByRole('region', { name: 'Rule suggestions' })
+    await offer.getByRole('button', { name: 'Create rule' }).tap()
+    const rule = page.getByRole('dialog', { name: 'New rule' })
+    await expect(rule.getByLabel('Transaction name')).toHaveValue('Bus pass')
+    await expect(rule.getByLabel('Category', { exact: true })).toContainText('Travel')
+    await rule.getByRole('button', { name: 'Close' }).tap()
+    await expect(page.getByRole('dialog', { name: /Transit/ })).toBeVisible()
   })
 
   test('a category jump from a picker over a drawer opens only the destination', async ({

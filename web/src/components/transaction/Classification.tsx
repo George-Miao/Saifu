@@ -103,7 +103,7 @@ export function Classification({
   month: Month
   createRule: (draft: RuleDraft) => void
   close: () => void
-  saved: () => void
+  saved: (category?: string, kind?: string) => void
 }) {
   const modal = useModal(close)
   const { hidden, money } = useNumbers()
@@ -128,7 +128,7 @@ export function Classification({
   ) : (
     entry.name
   )
-  async function save(url: string, body?: object) {
+  async function save(url: string, body?: object, onSaved: () => void = saved) {
     if (saving) return
     setSaving(true)
     setError('')
@@ -143,7 +143,7 @@ export function Classification({
             }
           : { method: 'DELETE' },
       )
-      if (result.ok) modal.dismiss(saved)
+      if (result.ok) modal.dismiss(onSaved)
       else setError('This change could not be saved. Refresh and check the transaction.')
     } catch {
       setError('Could not confirm the change. Refresh before trying again.')
@@ -154,8 +154,8 @@ export function Classification({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (match) return
-    const category = new FormData(event.currentTarget).get('category') ?? ''
-    void save(item, { kind, category })
+    const category = categorized ? selectedCategory : ''
+    void save(item, { kind, category }, () => saved(category, kind))
   }
   const facts = (
     <div className={s.facts}>

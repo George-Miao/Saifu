@@ -63,6 +63,22 @@ function details(
 
 export const Expense: StoryObj = details(entries.expense)
 export const Refund: StoryObj = details(entries.refund)
+export const RefundRule: StoryObj = {
+  ...Refund,
+  play: async (context) => {
+    await Refund.play!(context)
+    const body = within(context.canvasElement.ownerDocument.body)
+    const { userEvent } = context
+    await userEvent.click(body.getByLabelText('Category'))
+    await userEvent.click(await body.findByRole('option', { name: /Groceries/ }))
+    await userEvent.click(body.getByRole('button', { name: 'Save transaction' }))
+    await userEvent.click(await body.findByRole('button', { name: 'Create rule' }))
+    const rule = within(await body.findByRole('dialog', { name: 'New rule' }))
+    await expect(await rule.findByLabelText('Transaction name')).toHaveValue(entries.refund.name)
+    await expect(rule.getByLabelText('Transaction type')).toHaveTextContent('Regular (refund)')
+    await expect(rule.getByLabelText('Category')).toHaveTextContent('Groceries')
+  },
+}
 export const Income: StoryObj = details(entries.income)
 export const NicknamedByRule: StoryObj = details(entries.nickname)
 export const NeedsType: StoryObj = details(entries.credit)

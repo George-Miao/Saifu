@@ -16,7 +16,7 @@ type Props = {
   close: () => void
   refresh: () => void
 } & (
-  | { multiple?: false; entry: Entry }
+  | { multiple?: false; entry: Entry; saved: (category: string) => void }
   | {
       multiple: true
       selected: ReadonlySet<string>
@@ -78,10 +78,7 @@ export function CategoryPicker(props: Props) {
       if (!response.ok) {
         setError('Could not assign this category. Refresh and check the transaction.')
       } else {
-        modal.dismiss(() => {
-          close()
-          refresh()
-        })
+        modal.dismiss(() => props.saved(key))
         return
       }
     } catch {

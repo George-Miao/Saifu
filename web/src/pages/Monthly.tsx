@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Toast } from '@base-ui/react/toast'
 import {
   BanknoteArrowDown,
   BanknoteArrowUp,
@@ -16,6 +17,7 @@ import { MatchingDialog, Schedules } from '@/components/recurring/Schedules'
 import { Classification } from '@/components/transaction/Classification'
 import { Editor, editorLabels } from '@/components/transaction/Editor'
 import { transactionTag, TransactionRow } from '@/components/transaction/List'
+import { RuleOffer } from '@/components/transaction/RuleOffer'
 import { Rules, type RuleDraft } from '@/components/transaction/Rules'
 import type { BudgetSaved } from '@/hooks/useBudget'
 import { useSchedules } from '@/hooks/useSchedules'
@@ -69,8 +71,13 @@ export function Monthly({
   const [classification, setClassification] = useState<Entry>()
   const [assigning, setAssigning] = useState<Entry>()
   const [rules, setRules] = useState<RuleDraft | 'list'>()
+  const [offers] = useState(() => Toast.createToastManager<{ category: string }>())
   const [schedule, setSchedule] = useState<'list' | { id: string }>()
   const { month, today, totals } = ledger ?? {}
+  const editing = !!(editor || payment || classification || assigning || rules || schedule)
+  useEffect(() => {
+    if (editing) offers.close()
+  }, [editing, offers])
   const schedules = useSchedules(tab === 'Recurrings' || schedule ? month : undefined, refresh)
   const tags = useMemo(
     () =>
@@ -94,6 +101,35 @@ export function Monthly({
   function savedEditor() {
     closeEditor()
     refresh()
+  }
+  function savedTransaction(entry: Entry, key?: string, kind: string = entry.kind) {
+    setAssigning(undefined)
+    setClassification(undefined)
+    refresh()
+    // Matched payments change the bill's allocation, not the bank transaction.
+    if (
+      key === undefined ||
+      key === entry.category ||
+      (kind !== 'expense' && kind !== 'refund') ||
+      entry.dueDate ||
+      entry.bank?.matched ||
+      entry.bank?.choice
+    )
+      return
+
+    const merchant = entry.name
+    offers.add({
+      id: 'rule',
+      title: merchant,
+      data: { category: key },
+      actionProps: {
+        title: `Open the rule editor for transactions named ${merchant}`,
+        onClick: () => {
+          offers.close()
+          setRules({ merchant, exact: true, category: key, kind, credit: entry.bank?.credit })
+        },
+      },
+    })
   }
   function row(item: Entry) {
     if (item.kind !== 'bill' && !(tab === 'Recurrings' && item.dueDate)) {
@@ -123,6 +159,9 @@ export function Monthly({
   }
   const dialogs = month && today && (
     <>
+      <Toast.Provider toastManager={offers} timeout={12000}>
+        <RuleOffer catalog={month.catalog} />
+      </Toast.Provider>
       {editor === 'budget' ? (
         <CategoryDialog month={month} close={closeEditor} saved={savedEditor} />
       ) : (
@@ -159,6 +198,7 @@ export function Monthly({
           entry={assigning}
           month={month}
           close={() => setAssigning(undefined)}
+          saved={(key) => savedTransaction(assigning, key)}
           refresh={refresh}
         />
       )}
@@ -171,10 +211,7 @@ export function Monthly({
             setClassification(undefined)
           }}
           close={() => setClassification(undefined)}
-          saved={() => {
-            setClassification(undefined)
-            refresh()
-          }}
+          saved={(key, kind) => savedTransaction(classification, key, kind)}
         />
       )}
       {rules && (

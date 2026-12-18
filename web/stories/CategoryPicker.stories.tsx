@@ -47,6 +47,19 @@ export const Assigned: StoryObj = {
     await context.canvas.findByRole('button', {
       name: `Change category for Grove Market: ${category('Dining').label}`,
     })
+    await body.findByRole('button', { name: 'Create rule' })
+  },
+}
+export const RuleFromNickname: StoryObj = {
+  ...picker(entries.nickname),
+  play: async (context) => {
+    await picker(entries.nickname).play!(context)
+    const body = within(context.canvasElement.ownerDocument.body)
+    await context.userEvent.click(body.getByRole('button', { name: 'Dining' }))
+    await context.userEvent.click(await body.findByRole('button', { name: 'Create rule' }))
+    const rule = within(await body.findByRole('dialog', { name: 'New rule' }))
+    await expect(await rule.findByLabelText('Transaction name')).toHaveValue(entries.nickname.name)
+    await expect(rule.getByLabelText('Category')).toHaveTextContent('Dining')
   },
 }
 export const JumpToCategory: StoryObj = {
