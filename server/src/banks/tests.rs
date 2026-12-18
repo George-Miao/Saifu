@@ -60,6 +60,19 @@ async fn put(app: &Router, uri: &str, value: Value) -> StatusCode {
         .status()
 }
 
+#[test]
+fn discovery_and_backfill_stay_within_the_warning_free_bridge_range() {
+    let latest = Window::latest(0, 0, NOW).request(true);
+    let earlier = Window::earlier(latest.start, 0, 0, NOW).request(true);
+    for request in [latest, earlier] {
+        assert!(request.end - request.start <= 45 * 86_400);
+    }
+    assert_eq!(latest.end, NOW + 1);
+    assert!(earlier.start < latest.start);
+    assert_eq!(earlier.end, latest.start + 5 * 86_400);
+    assert!(!earlier.pending);
+}
+
 #[compio::test]
 async fn sqlite_feed_contract() {
     feed_contract(Store::sqlite(Path::new(":memory:")).await.unwrap()).await;
@@ -306,4 +319,58 @@ async fn feed_contract(db: Store) {
     let target = stop - 5000;
     let earlier = Window::earlier(stop, target, 0, NOW);
     assert_eq!(earlier.start, target);
+
+    // A long pause needs multiple requests. Only the current page owns pending charges.
+    let recent = Window::latest(NOW, stop, NOW);
+    sync::apply(&ledger, "c", fixture(true), recent, NOW, &vault)
+        .await
+        .unwrap();
+    let later = NOW + 60 * 86_400;
+    let gap = || Window::latest(NOW, stop, later);
+    let request = gap().request(true);
+    assert!(!request.pending);
+    assert!(request.start <= NOW);
+    assert!(request.end - request.start <= 45 * 86_400);
+    let mut incomplete = fixture(false);
+    incomplete.warnings.push("Incomplete".into());
+    assert!(
+        sync::apply(&ledger, "c", incomplete, gap(), later, &vault)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let interrupted = snapshot(&app, "/api/banks").await;
+    assert_eq!(interrupted["connections"][0]["lastSync"], NOW);
+    let mut missed = fixture(false);
+    let purchase = &mut missed.accounts[0].transactions[0];
+    purchase.id = "missed".into();
+    purchase.posted = NOW + 8 * 86_400;
+    let through = sync::apply(&ledger, "c", missed, gap(), later, &vault)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(through, request.end - 1);
+    let progress = snapshot(&app, "/api/banks").await;
+    assert_eq!(progress["connections"][0]["lastSync"], through);
+    assert_eq!(progress["accounts"][0]["pending"][0]["amount"], -1205);
+    let current = Window::latest(through, stop, later);
+    assert_eq!(current.start, request.end - 5 * 86_400);
+    assert_eq!(current.end, later + 1);
+    assert!(current.request(true).pending);
+    assert!(
+        sync::apply(&ledger, "c", fixture(false), current, later, &vault)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let done = snapshot(&app, "/api/banks").await;
+    assert_eq!(done["connections"][0]["lastSync"], later);
+    assert_eq!(done["accounts"][0]["pending"], json!([]));
+    assert!(
+        snapshot(&app, month).await["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["date"] == "2025-01-10" && entry["amount"] == 1205)
+    );
 }

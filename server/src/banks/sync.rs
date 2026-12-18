@@ -15,43 +15,61 @@ use crate::{
 };
 
 const DAY: i64 = 86_400;
-const LIMIT: i64 = 90 * DAY;
+// Bridge accepts 90 days but reports gen.api on any range longer than 45 days.
+const LIMIT: i64 = 45 * DAY;
 const OVERLAP: i64 = 5 * DAY;
 const MAX_CENTS: u64 = (1 << 53) - 1;
 
 pub(super) struct Window {
     pub start: i64,
     pub end: i64,
-    history: Option<History>,
-    initial: bool,
+    kind: Kind,
 }
 
-struct History {
-    oldest: i64,
-    target: i64,
-    empty: i64,
+enum Kind {
+    Initial,
+    Latest,
+    CatchUp,
+    History {
+        oldest: i64,
+        target: i64,
+        empty: i64,
+    },
 }
 
 impl Window {
     pub fn latest(last: i64, oldest: i64, now: i64) -> Self {
         let end = now + 1;
-        let mut start = end - LIMIT;
-        if oldest > 0 {
-            start = start.max(last - OVERLAP);
+        if oldest == 0 {
+            return Self {
+                start: end - LIMIT,
+                end,
+                kind: Kind::Initial,
+            };
         }
+        // Advance from the last imported second rather than skipping a gap after a pause.
+        let start = last + 1 - OVERLAP;
+        let page_end = (start + LIMIT).min(end);
         Self {
             start,
-            end,
-            history: None,
-            initial: oldest == 0,
+            end: page_end,
+            kind: if page_end < end {
+                Kind::CatchUp
+            } else {
+                Kind::Latest
+            },
         }
+    }
+
+    fn current(&self) -> bool {
+        matches!(self.kind, Kind::Initial | Kind::Latest)
     }
 
     pub(super) fn request(&self, pending: bool) -> Request {
         Request {
             start: self.start,
             end: self.end,
-            pending: pending && self.history.is_none(),
+            pending: pending && self.current(),
         }
     }
 
@@ -61,12 +79,11 @@ impl Window {
         Self {
             start,
             end,
-            history: Some(History {
+            kind: Kind::History {
                 oldest,
                 target,
                 empty,
-            }),
-            initial: false,
+            },
         }
     }
 }
@@ -140,6 +157,7 @@ pub(super) async fn failed(
     Ok(())
 }
 
+// A completed catch-up page returns the committed cursor for the next request.
 pub(super) async fn apply(
     ledger: &Ledger,
     connection: &str,
@@ -147,7 +165,7 @@ pub(super) async fn apply(
     window: Window,
     now: i64,
     vault: &Vault,
-) -> Result<(), Error> {
+) -> Result<Option<i64>, Error> {
     let db = &ledger.db;
     let mut known = HashMap::new();
     let mut selected = 0;
@@ -168,7 +186,7 @@ pub(super) async fn apply(
     let mut changes = Vec::new();
     let mut pending = Vec::new();
     let mut found = false;
-    let latest = window.history.is_none();
+    let latest = window.current();
     for account in feed.accounts {
         if account.balance.unsigned_abs() > MAX_CENTS
             || Timestamp::from_second(account.balance_at).is_err()
@@ -233,10 +251,8 @@ pub(super) async fn apply(
                 }
                 continue;
             }
-            if window
-                .history
-                .as_ref()
-                .is_some_and(|range| tx.posted < range.oldest)
+            if let Kind::History { oldest, .. } = window.kind
+                && tx.posted < oldest
             {
                 found = true;
             }
@@ -272,6 +288,7 @@ pub(super) async fn apply(
         Text(warnings.join(" "))
     };
     changes.push(sql!("banks/warning", [warning, Text(connection.into())],));
+    let through = window.end - 1;
     if !complete {
         let encrypted = if feed.errors.is_empty() {
             None
@@ -288,26 +305,26 @@ pub(super) async fn apply(
             Some(200),
             encrypted,
         ));
-    } else if let Some(history) = window.history {
+    } else if let Kind::History { target, empty, .. } = window.kind {
         // Ignore repeats in the overlap. Explicit backfill crosses empty windows.
-        let blanks = if found { 0 } else { history.empty + 1 };
-        let stop = window.start <= history.target.max(1) || (history.target == 0 && blanks >= 2);
+        let blanks = if found { 0 } else { empty + 1 };
+        let stop = window.start <= target.max(1) || (target == 0 && blanks >= 2);
         changes.push(sql!(
             "banks/sync/history",
             [
                 Integer(window.start),
                 Integer(blanks),
-                Integer(if stop { -1 } else { history.target }),
+                Integer(if stop { -1 } else { target }),
                 Text(connection.into()),
             ],
         ));
-    } else if window.initial && selected > 0 {
+    } else if matches!(window.kind, Kind::Initial) && selected > 0 {
         let target = ledger.options.backfill_until.max(0);
         let until = if target >= window.start { -1 } else { target };
         changes.push(sql!(
             "banks/sync/synced_range",
             [
-                Integer(now),
+                Integer(through),
                 Integer(window.start),
                 Integer(until),
                 Text(connection.into())
@@ -316,9 +333,9 @@ pub(super) async fn apply(
     } else {
         changes.push(sql!(
             "banks/sync/synced",
-            [Integer(now), Text(connection.into())],
+            [Integer(through), Text(connection.into())],
         ));
     }
     db.run(changes).await?;
-    Ok(())
+    Ok((complete && matches!(window.kind, Kind::CatchUp)).then_some(through))
 }

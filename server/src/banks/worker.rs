@@ -234,52 +234,58 @@ impl Worker {
                 return Err(err);
             }
         };
-        let last = row.number();
+        let mut last = row.number();
         let oldest = row.number();
         let target = row.number();
         let empty = row.number();
         let calls = row.number();
         // Reserve capacity for current-day imports. Bridge's published ceiling is 24/day.
         let limit = self.ledger.options.daily_limit;
-        if calls
-            >= if historical {
-                limit - (limit / 5).max(1)
-            } else {
-                limit
-            }
-        {
-            return Err(Error::Quota);
-        }
+        let limit = if historical {
+            limit - (limit / 5).max(1)
+        } else {
+            limit
+        };
         if historical && (oldest <= 0 || target < 0) {
             return Ok(());
         }
-        let window = if historical {
-            Window::earlier(oldest, target, empty, now)
-        } else {
-            Window::latest(last, oldest, now)
-        };
         let update = if historical {
             sql!("banks/worker/history_attempt")
         } else {
             sql!("banks/worker/sync_attempt")
         };
-        db.run(vec![
-            sql!("banks/worker/expire_calls", [Integer(now - DAY)]),
-            sql!("banks/worker/record_call", [Text(id.into()), Integer(now)],),
-            sql!(update, [Integer(now), Text(id.into())]),
-        ])
-        .await?;
-        let request = window.request(self.ledger.options.pending);
-        let result = match provider.as_str() {
-            "simplefin" => request.fetch(&access).await,
-            _ => return Err(Error::Invalid("Unsupported bank provider.")),
-        };
-        match result {
-            Ok(feed) => sync::apply(&self.ledger, id, feed, window, now, &self.vault).await,
-            Err(failure) => {
-                sync::failed(&self.ledger, id, request, now, failure).await?;
-                Err(Error::Provider(failure.error))
-            }
+        for _ in calls..limit {
+            let window = if historical {
+                Window::earlier(oldest, target, empty, now)
+            } else {
+                Window::latest(last, oldest, now)
+            };
+            let at = Timestamp::now().as_second();
+            db.run(vec![
+                sql!("banks/worker/expire_calls", [Integer(at - DAY)]),
+                sql!("banks/worker/record_call", [Text(id.into()), Integer(at)],),
+                sql!(update, [Integer(at), Text(id.into())]),
+            ])
+            .await?;
+            let request = window.request(self.ledger.options.pending);
+            let result = match provider.as_str() {
+                "simplefin" => request.fetch(&access).await,
+                _ => return Err(Error::Invalid("Unsupported bank provider.")),
+            };
+            let feed = match result {
+                Ok(feed) => feed,
+                Err(failure) => {
+                    sync::failed(&self.ledger, id, request, at, failure).await?;
+                    return Err(Error::Provider(failure.error));
+                }
+            };
+            let Some(through) =
+                sync::apply(&self.ledger, id, feed, window, at, &self.vault).await?
+            else {
+                return Ok(());
+            };
+            last = through;
         }
+        Err(Error::Quota)
     }
 }

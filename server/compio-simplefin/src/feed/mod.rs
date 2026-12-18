@@ -95,7 +95,12 @@ impl Issue {
         match self.code.as_str() {
             "gen.api" => {
                 let message = self.msg.as_deref().unwrap_or_default().to_ascii_lowercase();
-                if message.contains("date range") && message.contains("in the future") {
+                if message.contains("date range exceeds recommended range") {
+                    "SimpleFIN recommends a shorter date range for each request. (gen.api)"
+                } else if message.contains("date range")
+                    && (message.contains("days in the future")
+                        || message.contains("too far in the future"))
+                {
                     "SimpleFIN says the requested dates are too far in the future. Check the server clock. (gen.api)"
                 } else {
                     "SimpleFIN reported an API request problem. Some data may be missing. (gen.api)"

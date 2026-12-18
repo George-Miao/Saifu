@@ -162,6 +162,25 @@ fn partial_failures_keep_usable_data_without_echoing_provider_text() {
 }
 
 #[test]
+fn a_possible_future_cap_is_not_a_future_date() {
+    let feed = Feed::parse(
+        br#"{
+            "errlist": [{
+                "code": "gen.api",
+                "msg": "Requested date range exceeds recommended range of 45 days. In the future, this may be capped. private"
+            }],
+            "accounts": [], "connections": []
+        }"#,
+        0..90 * 86_400,
+    )
+    .unwrap();
+    let warning = &feed.warnings[0];
+    assert!(warning.contains("shorter date range"));
+    assert!(!warning.contains("clock"));
+    assert!(!warning.contains("private"));
+}
+
+#[test]
 fn future_dates_have_an_actionable_warning_without_leaking_the_provider_message() {
     let body = br#"{
         "errlist": [{"code":"gen.api","msg":"Requested date range exceeds allowed range of 7 days in the future. private","conn_id":"hidden"}],
