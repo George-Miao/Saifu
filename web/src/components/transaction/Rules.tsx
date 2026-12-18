@@ -91,10 +91,10 @@ function RuleForm({
   const [creating, setCreating] = useState(false)
   const name = merchant.trim()
   const matches = useMatches(
-    validMerchant.test(name) ? name : '',
-    exact,
-    kind,
-    page.kind === 'edit' ? page.rule.id : undefined,
+    '/api/banks/rules/matches',
+    validMerchant.test(name) && kind
+      ? { merchant: name, exact, kind, editing: page.kind === 'edit' ? page.rule.id : undefined }
+      : undefined,
   )
   const waiting = matches.visible && !matches.transactions
 

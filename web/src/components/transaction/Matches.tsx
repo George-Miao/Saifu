@@ -6,13 +6,22 @@ import { SkeletonRows } from '@/components/Skeleton'
 import { api } from '@/utils/api'
 import s from '@/components/transaction/Rules.module.css'
 
-type Match = { name: string; date: string; amount: number; reviewed: boolean }
+type Match = {
+  name: string
+  date: string
+  amount: number
+  reviewed: boolean
+  account?: string | null
+}
 type Result = { query: string; transactions: Match[] | null }
 
-export function useMatches(merchant: string, exact: boolean, kind: string, editing?: string) {
+export function useMatches(
+  path: '/api/banks/rules/matches' | '/api/schedules/matches',
+  draft?: object,
+) {
   const [result, setResult] = useState<Result>()
   const [revision, setRevision] = useState(0)
-  const query = merchant && kind ? JSON.stringify({ merchant, exact, kind, editing }) : ''
+  const query = draft ? JSON.stringify(draft) : ''
 
   useEffect(() => {
     if (!query) return
@@ -20,7 +29,7 @@ export function useMatches(merchant: string, exact: boolean, kind: string, editi
     const { signal } = controller
     const timer = window.setTimeout(async () => {
       try {
-        const response = await api('/api/banks/rules/matches', {
+        const response = await api(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: query,
@@ -36,7 +45,7 @@ export function useMatches(merchant: string, exact: boolean, kind: string, editi
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [query, revision])
+  }, [path, query, revision])
 
   return {
     visible: !!query,
@@ -48,15 +57,20 @@ export function useMatches(merchant: string, exact: boolean, kind: string, editi
   }
 }
 
-export function Matches({ visible, transactions, retry }: ReturnType<typeof useMatches>) {
+export function Matches({
+  visible,
+  transactions,
+  retry,
+  title = 'Affected transactions',
+}: ReturnType<typeof useMatches> & { title?: string }) {
   const { hidden, money } = useNumbers()
   return (
     <div className={s.results} data-open={visible} aria-hidden={!visible}>
       <div>
         {visible && (
-          <section aria-busy={transactions === undefined} aria-label="Affected transactions">
+          <section aria-busy={transactions === undefined} aria-label={title}>
             <h3 className={s.heading} aria-live="polite">
-              Affected transactions {transactions && <span>{transactions.length}</span>}
+              {title} {transactions && <span>{transactions.length}</span>}
             </h3>
             {transactions === undefined ? (
               <SkeletonRows count={2} />
@@ -75,6 +89,7 @@ export function Matches({ visible, transactions, retry }: ReturnType<typeof useM
                       {item.name}
                       <small>
                         {item.date}
+                        {item.account !== undefined && ` · ${item.account ?? 'Manual payment'}`}
                         {item.reviewed && ' · Reviewed'}
                       </small>
                     </div>
