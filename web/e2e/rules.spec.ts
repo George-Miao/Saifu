@@ -3,6 +3,75 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Entry } from '@/utils/ledger'
 import { expect, test } from './fixtures'
 
+test('recurring creation and editing preview the same cross-year payments without saving', async ({
+  page,
+  request,
+}, info) => {
+  const db = new DatabaseSync(info.outputPath('ledger.sqlite'))
+  try {
+    for (const file of ['connection', 'accounts', 'recurring'])
+      db.exec(readFileSync(new URL(`../../sql/tests/matches/${file}.sql`, import.meta.url), 'utf8'))
+  } finally {
+    db.close()
+  }
+  await page.goto('/recurrings')
+  await page.getByRole('button', { name: 'Add bill or recurring payment' }).click()
+  const form = page
+    .getByRole('dialog')
+    .filter({ has: page.getByLabel('Frequency', { exact: true }) })
+  const choose = async (field: string, option: string) => {
+    await form.getByRole('combobox', { name: field }).click()
+    await page.getByRole('option', { name: option, exact: true }).click()
+  }
+  await form.getByLabel('Name', { exact: true }).fill('Electricity')
+  await form.getByLabel('Amount ($)').fill('100')
+  await choose('Frequency', 'Yearly')
+  await form.getByLabel('First due date').fill('2017-01-01')
+  await form.getByLabel('Category name').fill('Utilities')
+  const included = form.getByRole('region', { name: 'Included transactions' })
+  await expect(included).toContainText('No matching transactions.')
+  await form.getByText('Matching rules', { exact: true }).click()
+  const days = form.getByLabel('Days before or after due date')
+  await days.fill('31')
+  await choose('Amount match', 'Range')
+  await form.getByLabel('Minimum ($)').fill('98.01')
+  await form.getByLabel('Maximum ($)').fill('105.99')
+  await choose('Name match', 'Partial')
+  const pattern = form.getByLabel('Name to match (optional)')
+  await pattern.fill('north power')
+  const rows = included.getByRole('listitem')
+  const both = [
+    /North Power \*227.*2018-02-01.*Checking.*105\.99/,
+    /NORTH-POWER 154.*2016-12-01.*98\.01/,
+  ]
+  await expect(rows).toHaveText(both)
+  expect((await (await request.get('/api/schedules')).json()).schedules).toEqual([])
+  await form.getByRole('button', { name: 'Confirm recurring payment' }).click()
+  await page.getByRole('button', { name: 'Manage Recurrings' }).click()
+  await page.getByRole('button', { name: 'Edit recurring rule for Electricity' }).click()
+  await expect(rows).toHaveText(both)
+  await form.getByText('Matching rules', { exact: true }).click()
+  await days.fill('30')
+  await expect(included).toContainText('No matching transactions.')
+  await days.fill('31')
+  await expect(rows).toHaveText(both)
+  await form.getByLabel('First due date').fill('2018-01-01')
+  await expect(rows).toHaveText([both[0]])
+  await form.getByLabel('Name', { exact: true }).fill('Power')
+  await choose('Frequency', 'Quarterly')
+  await form.getByRole('button', { name: 'Save changes' }).click()
+  await page.getByRole('button', { name: 'Edit recurring rule for Power' }).click()
+  await expect(form.getByLabel('First due date')).toHaveValue('2018-01-01')
+  await expect(form.getByRole('combobox', { name: 'Frequency' })).toContainText('Quarterly')
+  await expect(rows).toHaveText([both[0]])
+  await form.getByText('Matching rules', { exact: true }).click()
+  await pattern.fill('unrelated')
+  await expect(included).toContainText('No matching transactions.')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Edit recurring rule for Power' }).click()
+  await expect(rows).toHaveText([both[0]])
+})
+
 test('a draft lists the winning transactions and save reclassifies the whole history', async ({
   page,
   request,

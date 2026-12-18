@@ -5,7 +5,7 @@ import type { Month } from '@/utils/ledger'
 
 const statuses = { pause: 'paused', resume: 'active', archive: 'archived' } as const
 type Action = keyof typeof statuses
-export type ScheduleEdit = { amount: number; matching: Matching }
+export type ScheduleEdit = ScheduleDraft & { matching: Matching; emoji?: string }
 export type Schedule = ScheduleDraft & { id: string; status: (typeof statuses)[Action] }
 type ScheduleList = { schedules: Schedule[]; suggestions: ScheduleDraft[]; matchDays: number }
 
@@ -32,6 +32,9 @@ export function useSchedules(month: Month | undefined, refresh: () => void) {
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true)
+      })
+      .finally(() => {
+        if (read.current === controller) read.current = null
       })
     return () => controller.abort()
   }, [month])
@@ -62,7 +65,30 @@ export function useSchedules(month: Month | undefined, refresh: () => void) {
     refresh()
   }
 
-  return { list, failed, change, refresh }
+  function deleted(id: string) {
+    read.current?.abort()
+    setList((current) =>
+      current && { ...current, schedules: current.schedules.filter((bill) => bill.id !== id) },
+    )
+    refresh()
+  }
+
+  function dismissed({ name, amount }: ScheduleDraft) {
+    // A pending response may also contain a newly confirmed rule.
+    if (read.current && !read.current.signal.aborted) {
+      read.current.abort()
+      refresh()
+    }
+    setList((current) => {
+      if (!current) return current
+      const suggestions = current.suggestions.filter(
+        (bill) => bill.name !== name || bill.amount !== amount,
+      )
+      return { ...current, suggestions }
+    })
+  }
+
+  return { list, failed, change, deleted, dismissed, refresh }
 }
 
 export type ScheduleState = ReturnType<typeof useSchedules>

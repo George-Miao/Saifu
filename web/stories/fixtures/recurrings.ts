@@ -58,14 +58,17 @@ function monthly(id: string, entry: Entry, matching?: Matching): Schedule {
 function confirmed(): Schedule[] {
   return [
     monthly('rent', entries.rent),
-    monthly('power', entries.overdue, {
-      days: 4,
-      amount: 'range',
-      min: 6000,
-      max: 14500,
-      name: 'partial',
-      pattern: 'City Power',
-    }),
+    {
+      ...monthly('power', entries.overdue, {
+        days: 4,
+        amount: 'range',
+        min: 6000,
+        max: 14500,
+        name: 'partial',
+        pattern: 'City Power',
+      }),
+      start: '2025-08-12',
+    },
     monthly('wireless', entries.bill),
     monthly('stream', entries.paid),
     {
@@ -174,11 +177,52 @@ function occurrences(month: string, schedule: Schedule, since: string): Entry[] 
   return bills
 }
 
+type Preview = Omit<ScheduleDraft, 'category'> & { editing?: string }
+
+function preview(month: Month, draft: Preview, status: Schedule['status']) {
+  const { editing, matching = {} } = draft
+  const bill: Schedule = { ...draft, id: editing ?? 'draft', category: '', status }
+  const merchant = (value: string) =>
+    value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const pattern = merchant(matching.pattern ?? draft.name)
+  const days = matching.days ?? 3
+  const older = Array.from({ length: 9 }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 3 - i, 12 + (i % 3))).toISOString().slice(0, 10)
+    return imported('City Power Autopay', date, -[8850, 9240, 10460][i % 3], i > 1)
+  })
+  const included = [...month.entries, ...older].filter((item) => {
+    const bank = item.bank
+    if (item.dueDate) return (bank?.matched?.id ?? item.id).startsWith(`${editing}:`)
+    if (!bank || bank.credit || bank.ignored || bank.choice || item.kind !== 'expense') return false
+    if (matching.amount === 'range') {
+      if (item.amount < matching.min! || item.amount > matching.max!) return false
+    } else if (matching.amount !== 'any' && item.amount !== draft.amount) return false
+    const name = merchant(item.name)
+    if (matching.name === 'partial' ? !name.includes(pattern) : matching.name !== 'any' && name !== pattern)
+      return false
+    const posted = Date.parse(item.date)
+    const months = new Set([-days, 0, days].map((offset) =>
+      new Date(posted + offset * 86400000).toISOString().slice(0, 7),
+    ))
+    return [...months].some((period) =>
+      occurrences(period, bill, bill.start).some(({ date }) =>
+        (status === 'active' || date < today) && Math.abs(Date.parse(date) - posted) <= days * 86400000,
+      ),
+    )
+  })
+  return Response.json(
+    included.sort((a, b) => b.date.localeCompare(a.date)).map(({ name, date, amount, reviewed, bank }) => ({
+      name, date, amount: -amount, reviewed, account: bank?.account,
+    })),
+  )
+}
+
 function scheduleApi(month: Month, scenario: ScheduleScenario) {
   const schedules = scenario === 'empty' || scenario === 'suggestions' ? [] : confirmed()
   const candidates =
     scenario === 'empty' || scenario === 'confirmed' ? [] : structuredClone(Object.values(suggestions))
   const paused = new Map<string, Entry[]>()
+  let nextId = 1
   if (scenario === 'busy') {
     for (const bill of busyMonth) {
       schedules.push({ ...bill })
@@ -195,6 +239,17 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
   }
 
   async function handle(request: Request, id: string) {
+    if (id === 'dismiss' && request.method === 'PUT') {
+      const { name, amount } = await request.json()
+      const index = candidates.findIndex((bill) => bill.name === name && bill.amount === amount)
+      if (index >= 0) candidates.splice(index, 1)
+      return saved()
+    }
+    if (id === 'matches' && request.method === 'POST') {
+      const draft: Preview = await request.json()
+      const status = schedules.find((item) => item.id === draft.editing)?.status ?? 'active'
+      return preview(month, draft, status)
+    }
     if (!id && request.method === 'GET') {
       return Response.json({
         schedules: schedules.sort((a, b) => a.name.localeCompare(b.name)),
@@ -209,23 +264,41 @@ function scheduleApi(month: Month, scenario: ScheduleScenario) {
     }
     if (!id && request.method === 'POST') {
       const { emoji, ...draft }: ScheduleDraft & { emoji?: string } = await request.json()
-      const bill: Schedule = { ...draft, id: `recurring-${schedules.length + 1}`, status: 'active' }
+      const bill: Schedule = { ...draft, id: `recurring-${nextId++}`, status: 'active' }
       month.catalog[bill.category] = emoji ?? month.catalog[bill.category] ?? null
       month.entries.push(...occurrences(month.month, bill, bill.start))
       schedules.push(bill)
       return saved()
     }
-    const bill = schedules.find((item) => item.id === id)
-    if (request.method !== 'PUT' || !bill || bill.status === 'archived') return missing()
+    const index = schedules.findIndex((item) => item.id === id)
+    if (index < 0) return missing()
+    if (request.method === 'DELETE') {
+      schedules.splice(index, 1)
+      paused.delete(id)
+      month.entries = month.entries.filter((item) => {
+        const occurrence = item.bank?.matched?.id ?? item.id
+        if (!occurrence.startsWith(`${id}:`)) return true
+        if (item.kind === 'bill') return false
+        delete item.frequency
+        return true
+      })
+      return saved()
+    }
+    const bill = schedules[index]
+    if (request.method !== 'PUT' || bill.status === 'archived') return missing()
     const change: { action: 'pause' | 'resume' | 'archive' } | ({ action: 'edit' } & ScheduleEdit) =
       await request.json()
     if (change.action === 'edit') {
-      bill.amount = change.amount
-      bill.matching = change.matching
-      for (const item of month.entries) {
-        if (item.kind === 'bill' && item.id.startsWith(`${id}:`)) item.amount = bill.amount
-      }
-      for (const item of paused.get(id) ?? []) item.amount = bill.amount
+      const { action: _action, emoji, ...next } = change
+      Object.assign(bill, next)
+      if (bill.category) month.catalog[bill.category] = emoji ?? month.catalog[bill.category] ?? null
+      month.entries = month.entries.filter((item) => item.kind !== 'bill' || !item.id.startsWith(`${id}:`))
+      const settled = new Set(month.entries.map((item) => item.bank?.matched?.id ?? item.id))
+      const due = occurrences(month.month, bill, bill.start).filter((item) => !settled.has(item.id))
+      if (bill.status === 'paused') {
+        paused.set(id, due.filter((item) => item.date >= today))
+        month.entries.push(...due.filter((item) => item.date < today))
+      } else month.entries.push(...due)
       return saved()
     }
     if (change.action === 'resume') {

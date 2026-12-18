@@ -18,8 +18,14 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.suggestions li {
-  gap: 12px;
+.suggestions h2 > span {
+  transition: opacity 160ms, scale 180ms var(--ease);
+}
+@starting-style {
+  .suggestions h2 > span {
+    opacity: 0;
+    scale: 0.85;
+  }
 }
 .row {
   gap: 3px 8px;
@@ -44,14 +50,31 @@
   padding: 14px 0 10px;
   border-top: 1px solid var(--line);
 }
-.suggestions li {
-  padding-block: 12px;
-}
 .suggestions li + li {
   border-top: 1px solid var(--line);
 }
+.suggestions li[aria-busy='true'] {
+  overflow: clip;
+}
+.suggestions li .feedback {
+  grid-column: 1 / -1;
+  margin: 0 0 10px;
+}
+.suggestions button.suggestion {
+  display: block;
+  padding: 12px 12px 12px 0;
+  text-align: left;
+  font: inherit;
+  transition: color 160ms, scale 180ms var(--ease), opacity 160ms;
+}
 .suggestions li:last-child {
-  padding-bottom: 0;
+  margin-bottom: -12px;
+}
+.suggestions button.suggestion:is(:enabled:hover, :focus-visible) {
+  color: var(--accent);
+}
+.suggestions button.suggestion:enabled:active {
+  scale: 0.985;
 }
 .row strong {
   font-size: 16px;
@@ -97,17 +120,26 @@
 }
 .summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(144px, 40%);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(154px, 40%);
+  align-items: end;
   gap: 12px;
   overflow-wrap: anywhere;
 }
-.summary .note {
-  font-size: 13px;
-  margin-top: 2px;
+.matching {
+  overflow-wrap: anywhere;
+}
+.matching .disclosure {
+  transition: opacity 180ms, translate 220ms var(--ease);
+}
+@starting-style {
+  .matching .disclosure {
+    opacity: 0;
+    translate: 0 5px;
+  }
 }
 @media (max-width: 360px) {
-  .summary {
+  .summary,
+  .matching > fieldset > .pair {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -152,10 +184,10 @@
 .actions button[aria-disabled='true'] {
   cursor: progress;
 }
-.actions button[aria-busy] {
+:is(.actions, .suggestions) button[aria-busy] {
   position: relative;
 }
-.actions button[aria-busy='true']::after {
+:is(.actions, .suggestions) button[aria-busy='true']::after {
   content: '';
   position: absolute;
   inset: 3px;
@@ -170,7 +202,11 @@
     rotate: 360deg;
   }
 }
-.actions button[aria-busy] svg {
+.suggestions button[aria-busy='true'] svg {
+  opacity: 0;
+  scale: 0.6;
+}
+:is(.actions, .suggestions) button[aria-busy] svg {
   transition:
     scale 220ms var(--ease),
     opacity 160ms;
@@ -212,7 +248,7 @@
     translate 220ms var(--ease);
 }
 @starting-style {
-  .actions button[aria-busy='true']::after {
+  :is(.actions, .suggestions) button[aria-busy='true']::after {
     opacity: 0;
   }
   .actions button[aria-busy] svg {

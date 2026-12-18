@@ -13,7 +13,7 @@ import type { Tag } from '@/components/category/Link'
 import { CategoryPicker } from '@/components/category/Picker'
 import { IconButton } from '@/components/IconButton'
 import { Payment } from '@/components/recurring/Payment'
-import { MatchingDialog, Schedules } from '@/components/recurring/Schedules'
+import { BillEditor, Schedules } from '@/components/recurring/Schedules'
 import { Classification } from '@/components/transaction/Classification'
 import { Editor, editorLabels } from '@/components/transaction/Editor'
 import { transactionTag, TransactionRow } from '@/components/transaction/List'
@@ -78,7 +78,7 @@ export function Monthly({
   useEffect(() => {
     if (editing) offers.close()
   }, [editing, offers])
-  const schedules = useSchedules(tab === 'Recurrings' || schedule ? month : undefined, refresh)
+  const schedules = useSchedules(tab === 'Recurrings' || schedule || editor === 'bill' ? month : undefined, refresh)
   const tags = useMemo(
     () =>
       new Map(
@@ -157,13 +157,15 @@ export function Monthly({
       />
     )
   }
-  const dialogs = month && today && (
+  const dialogs = ledger && month && today && (
     <>
       <Toast.Provider toastManager={offers} timeout={12000}>
         <RuleOffer catalog={month.catalog} />
       </Toast.Provider>
       {editor === 'budget' ? (
         <CategoryDialog month={month} close={closeEditor} saved={savedEditor} deleted={savedEditor} />
+      ) : editor === 'bill' ? (
+        <BillEditor ledger={ledger} state={schedules} close={closeEditor} />
       ) : (
         editor && (
           <Editor
@@ -176,10 +178,10 @@ export function Monthly({
         )
       )}
       {schedule === 'list' ? (
-        <Schedules state={schedules} catalog={month.catalog} close={() => setSchedule(undefined)} />
+        <Schedules state={schedules} ledger={ledger} close={() => setSchedule(undefined)} />
       ) : (
         schedule && (
-          <MatchingDialog id={schedule.id} state={schedules} close={() => setSchedule(undefined)} />
+          <BillEditor id={schedule.id} ledger={ledger} state={schedules} close={() => setSchedule(undefined)} />
         )
       )}
       {payment && (

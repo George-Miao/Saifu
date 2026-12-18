@@ -57,8 +57,9 @@ export function useMatching(initial?: Matching, matchDays?: number) {
     setError(undefined)
   }
 
-  function read(form: HTMLFormElement): Matching | undefined {
+  function read(form?: HTMLFormElement): Matching | undefined {
     function invalid(field: string, message: string) {
+      if (!form) return
       setError({ field, message })
       const input = form.elements.namedItem(field)
       if (input instanceof HTMLElement) {
@@ -98,8 +99,8 @@ export function useMatching(initial?: Matching, matchDays?: number) {
     if (name === 'partial' || name === 'any') matching.name = name
     const text = name === 'any' ? '' : pattern.trim()
     if (text) {
-      if (!/^[^\p{Cc}]{1,256}$/u.test(text))
-        return invalid('matchPattern', 'Use up to 256 printable characters for the name match.')
+      if (!/^[^\p{Cc}]{1,256}$/u.test(text) || !/[\p{L}\p{N}]/u.test(text))
+        return invalid('matchPattern', 'Use up to 256 printable characters including a letter or number.')
       matching.pattern = text
     }
     return matching
@@ -178,5 +179,5 @@ export function useMatching(initial?: Matching, matchDays?: number) {
       )}
     </div>
   )
-  return { fields, read }
+  return { fields, read, value: read() }
 }

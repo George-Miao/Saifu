@@ -12,6 +12,21 @@ export async function api(url: string, init?: RequestInit) {
   return response
 }
 
+export async function createEntry<T extends { kind: string } | { frequency: string }>(entry: T) {
+  const recurring = 'frequency' in entry
+  try {
+    const response = await api(recurring ? '/api/schedules' : '/api/entries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry),
+    })
+    if (!response.ok) return 'Could not save. Check the details and try again.'
+  } catch {
+    const page = recurring || entry.kind === 'bill' ? 'Recurrings' : 'Transactions'
+    return `Could not confirm the save. Check ${page} before trying again.`
+  }
+}
+
 export async function saveCategory(edit: {
   name: string
   previous?: string

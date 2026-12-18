@@ -1,15 +1,16 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { Archive, Eye, Pause, Play, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { Archive, Eye, Pause, Play, RefreshCw, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
-import { CategoryLink } from '@/components/category/Link'
-import { Editor } from '@/components/transaction/Editor'
-import { useMatching, type ScheduleDraft } from '@/components/recurring/Matching'
+import { CategoryBadge, CategoryLink } from '@/components/category/Link'
+import { editorLabels } from '@/components/transaction/Editor'
+import { BillForm, type Bill } from '@/components/recurring/Form'
+import type { ScheduleDraft } from '@/components/recurring/Matching'
 import { Modal, useModal } from '@/components/Modal'
 import { Skeleton, SkeletonRows } from '@/components/Skeleton'
-import { AmountInput, useNumbers } from '@/components/Numbers'
-import type { Schedule, ScheduleEdit, ScheduleState } from '@/hooks/useSchedules'
+import { useNumbers } from '@/components/Numbers'
+import type { Schedule, ScheduleState } from '@/hooks/useSchedules'
+import { api, createEntry } from '@/utils/api'
 import { category } from '@/utils/categories'
-import { cents, dollars } from '@/utils/money'
 import { frequencies, type Catalog, type Ledger } from '@/utils/ledger'
 import app from '@/styles/app.module.css'
 import dialog from '@/styles/forms.module.css'
@@ -17,20 +18,23 @@ import s from '@/components/recurring/Schedules.module.css'
 
 const firstDue = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 
-function Details({ bill, catalog }: { bill: ScheduleDraft; catalog: Catalog }) {
+type DetailsProps = { bill: ScheduleDraft; catalog: Catalog }
+
+function Details({ bill, catalog, suggested }: DetailsProps & { suggested?: boolean }) {
   const { money } = useNumbers()
+  const Tag = suggested ? CategoryBadge : CategoryLink
   return (
-    <div className={s.row}>
+    <span className={s.row}>
       <strong>{bill.name}</strong>
       <b>{money(bill.amount)}</b>
-      <div className={s.note}>
-        {bill.category && <CategoryLink tag={category(bill.category, catalog)} />}
+      <span className={s.note}>
+        {bill.category && <Tag tag={category(bill.category, catalog)} />}
         <span>{frequencies[bill.frequency]}</span>
         <time dateTime={bill.start} title="First due date">
           From {firstDue.format(new Date(`${bill.start}T12:00:00`))}
         </time>
-      </div>
-    </div>
+      </span>
+    </span>
   )
 }
 
@@ -50,140 +54,203 @@ function Feedback({ state }: { state: ScheduleState }) {
   return state.list ? null : <SkeletonRows count={3} />
 }
 
+function Suggestion({
+  bill,
+  catalog,
+  open,
+  dismissed,
+}: DetailsProps & { open: () => void; dismissed: ScheduleState['dismissed'] }) {
+  const detailsId = useId()
+  const row = useRef<HTMLLIElement>(null)
+  const [status, setStatus] = useState<'saving' | 'failed'>()
+  const saving = status === 'saving'
+
+  async function dismiss() {
+    if (saving) return
+    setStatus('saving')
+    const saved = await api('/api/schedules/dismiss', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: bill.name, amount: bill.amount }),
+    }).then(
+      (response) => response.ok,
+      () => false,
+    )
+    if (!saved) {
+      setStatus('failed')
+      return
+    }
+    const item = row.current
+    if (!item) return
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      await item.animate(
+        [{ height: `${item.offsetHeight}px` }, { height: '0px', opacity: 0 }],
+        { duration: 200, easing: 'ease-out', fill: 'forwards' },
+      ).finished
+    }
+    if (item.contains(document.activeElement)) {
+      const neighbor = item.nextElementSibling ?? item.previousElementSibling
+      const target = neighbor?.querySelector('button') ?? item.closest('section')?.querySelector('h2')
+      target?.focus({ preventScroll: true })
+    }
+    dismissed(bill)
+  }
+
+  return (
+    <li ref={row} aria-busy={saving}>
+      <button
+        className={s.suggestion}
+        type="button"
+        id={detailsId}
+        title="Create recurring rule"
+        aria-haspopup="dialog"
+        disabled={saving}
+        onClick={open}
+      >
+        <Details bill={bill} catalog={catalog} suggested />
+      </button>
+      <IconButton
+        icon={X}
+        label={`Dismiss suggestion for ${bill.name}`}
+        aria-describedby={detailsId}
+        title="Dismiss suggestion"
+        aria-busy={saving}
+        aria-disabled={saving}
+        onClick={dismiss}
+      />
+      {status === 'failed' && (
+        <p role="alert" className={`${s.feedback} ${dialog.error}`}>
+          Could not dismiss {bill.name}. Try again.
+        </p>
+      )}
+    </li>
+  )
+}
+
 export function Suggestions({ ledger, state }: { ledger?: Ledger; state: ScheduleState }) {
   const [suggestion, setSuggestion] = useState<ScheduleDraft>()
   const { list, failed } = state
   return (
     <section className={`${app.card} ${s.suggestions}`} aria-busy={!failed && !list}>
       <div className={app.heading}>
-        <h2>
+        <h2 tabIndex={-1} aria-live="polite">
           Suggested
-          <span className={app.count}>{list ? list.suggestions.length : <Skeleton width="1ch" />}</span>
+          <span className={app.count} key={list?.suggestions.length}>
+            {list ? list.suggestions.length : <Skeleton width="1ch" />}
+          </span>
         </h2>
       </div>
       <Feedback state={state} />
       {ledger && list && (
         <ul>
           {list.suggestions.map((bill) => (
-            <li key={`${bill.name}:${bill.amount}`}>
-              <Details bill={bill} catalog={ledger.month.catalog} />
-              <IconButton
-                icon={Eye}
-                label={`Review suggestion for ${bill.name}`}
-                tone="accent"
-                onClick={() => setSuggestion(bill)}
-              />
-            </li>
+            <Suggestion
+              key={`${bill.name}:${bill.amount}`}
+              bill={bill}
+              catalog={ledger.month.catalog}
+              open={() => setSuggestion(bill)}
+              dismissed={state.dismissed}
+            />
           ))}
         </ul>
       )}
       {ledger && suggestion && (
-        <Editor
-          mode="bill"
-          month={ledger.month}
-          today={ledger.today}
+        <BillEditor
+          ledger={ledger}
+          state={state}
           suggestion={suggestion}
-          matchDays={list?.matchDays}
           close={() => setSuggestion(undefined)}
-          saved={() => {
-            setSuggestion(undefined)
-            state.refresh()
-          }}
         />
       )}
     </section>
   )
 }
 
-function MatchingForm({
+function ConfirmDelete({
   bill,
-  matchDays,
-  saving,
-  feedback,
-  save,
-  cancel,
+  close,
+  deleted,
 }: {
   bill: Schedule
-  matchDays: number
-  saving: boolean
-  feedback: ReactNode
-  save: (rule: ScheduleEdit) => void
-  cancel: () => void
+  close: () => void
+  deleted: () => void
 }) {
-  const [amount, setAmount] = useState(() => dollars(bill.amount))
-  const [invalid, setInvalid] = useState(false)
-  const amountError = useId()
-  const matching = useMatching(bill.matching, matchDays)
-  const archived = bill.status === 'archived'
+  const modal = useModal(close)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving || archived) return
-    const expected = cents(amount.trim())
-    if (!expected) {
-      setInvalid(true)
-      const field = event.currentTarget.elements.namedItem('amount')
-      if (field instanceof HTMLInputElement) field.focus()
+  async function remove() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await api(`/api/schedules/${encodeURIComponent(bill.id)}`, {
+        method: 'DELETE',
+      })
+      if (!response.ok) {
+        setError(
+          response.status === 404
+            ? 'This rule no longer exists. Refresh Recurrings.'
+            : 'Could not delete this rule. Try again.',
+        )
+        return
+      }
+    } catch {
+      setError('Could not confirm deletion. Check Recurrings before trying again.')
       return
+    } finally {
+      setBusy(false)
     }
-    const rule = matching.read(event.currentTarget)
-    if (rule) save({ amount: expected, matching: rule })
+    modal.dismiss()
+    deleted()
   }
 
   return (
-    <form className={s.matching} noValidate onSubmit={submit}>
-      <fieldset disabled={saving || archived}>
-        <div className={s.summary}>
-          <div>
-            <strong>{bill.name}</strong>
-            <div className={s.note}>{frequencies[bill.frequency]}</div>
-            <div className={s.note}>{archived ? 'Archived' : `First due ${bill.start}`}</div>
-          </div>
-          <label>
-            Expected amount ($)
-            <AmountInput
-              name="amount"
-              required
-              autoComplete="off"
-              value={amount}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? amountError : undefined}
-              onChange={(event) => {
-                setAmount(event.currentTarget.value)
-                setInvalid(false)
-              }}
-            />
-          </label>
-        </div>
-        {invalid && (
-          <p id={amountError} className={dialog.error} role="alert">
-            Enter a positive amount with at most two decimal places.
+    <Modal state={modal} busy={busy} initialFocus={cancel}>
+      <Modal.Title className={dialog.title}>Delete {bill.name}?</Modal.Title>
+      <fieldset disabled={busy}>
+        <Modal.Description className={`${dialog.note} ${dialog.consequence}`}>
+          This removes all unpaid bills for this rule, including overdue ones. Recorded payments
+          and bank transactions stay in your ledger.
+        </Modal.Description>
+        {error && (
+          <p role="alert" className={dialog.error}>
+            {error}
           </p>
         )}
-        {matching.fields()}
-        {feedback}
-        {!archived && (
-          <div className={s.formActions}>
-            <button className={dialog.secondary} type="button" onClick={cancel}>
-              Cancel
-            </button>
-            <button className={dialog.save} type="submit">
-              {saving ? 'Saving...' : 'Save changes'}
-            </button>
-          </div>
-        )}
+        <div className={dialog.confirmActions}>
+          <button
+            type="button"
+            ref={cancel}
+            className={dialog.secondary}
+            onClick={() => modal.dismiss()}
+          >
+            Cancel
+          </button>
+          <button type="button" className={dialog.danger} onClick={remove}>
+            {busy ? 'Deleting...' : 'Delete rule'}
+          </button>
+        </div>
       </fieldset>
-    </form>
+    </Modal>
   )
 }
 
-type DialogProps = { state: ScheduleState; close: () => void }
+type DialogProps = { ledger: Ledger; state: ScheduleState; close: () => void }
 
-export function MatchingDialog({ id, state, close }: DialogProps & { id: string }) {
+export function BillEditor({
+  id,
+  ledger,
+  suggestion,
+  state,
+  close,
+}: DialogProps & { id?: string; suggestion?: ScheduleDraft }) {
   const modal = useModal(close)
+  const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
-  const bill = state.list?.schedules.find((item) => item.id === id)
+  const bill = id ? state.list?.schedules.find((item) => item.id === id) : undefined
+  const title = id ? 'Recurring rule' : suggestion ? 'Review recurring payment' : editorLabels.bill
 
   function reload() {
     modal.dismiss(() => {
@@ -192,22 +259,37 @@ export function MatchingDialog({ id, state, close }: DialogProps & { id: string 
     })
   }
 
-  async function save(rule: ScheduleEdit) {
+  async function save(rule: Bill) {
     setSaving(true)
     setError(undefined)
-    const message = await state.change(id, rule)
+    const message =
+      id && 'frequency' in rule ? await state.change(id, rule) : await createEntry(rule)
     setSaving(false)
     if (message) setError(message)
-    else modal.dismiss()
+    else if (id) modal.dismiss()
+    else reload()
   }
 
   return (
-    <Modal state={modal} busy={saving} loading={!state.list && !state.failed}>
-      <Modal.Title className={dialog.title}>Recurring rule</Modal.Title>
-      {bill && state.list ? (
-        <MatchingForm
-          bill={bill}
-          matchDays={state.list.matchDays}
+    <Modal state={modal} width={500} busy={saving} loading={!!id && !state.list && !state.failed}>
+      <div className={dialog.actionTitle}>
+        <Modal.Title className={dialog.title}>{title}</Modal.Title>
+        {bill && (
+          <IconButton
+            icon={Trash2}
+            label="Delete recurring rule"
+            tone="danger"
+            aria-haspopup="dialog"
+            disabled={saving}
+            onClick={() => setConfirming(true)}
+          />
+        )}
+      </div>
+      {!id || bill ? (
+        <BillForm
+          initial={bill ?? suggestion}
+          ledger={ledger}
+          matchDays={state.list?.matchDays}
           saving={saving}
           feedback={error && <Retry error={error} reload={reload} />}
           save={save}
@@ -218,11 +300,23 @@ export function MatchingDialog({ id, state, close }: DialogProps & { id: string 
       ) : (
         <Feedback state={state} />
       )}
+      {confirming && bill && (
+        <ConfirmDelete
+          bill={bill}
+          close={() => setConfirming(false)}
+          deleted={() =>
+            modal.dismiss(() => {
+              close()
+              state.deleted(bill.id)
+            })
+          }
+        />
+      )}
     </Modal>
   )
 }
 
-export function Schedules({ state, catalog, close }: DialogProps & { catalog: Catalog }) {
+export function Schedules({ state, ledger, close }: DialogProps) {
   const modal = useModal(close)
   const [editing, setEditing] = useState<string>()
   const [archiving, setArchiving] = useState<string>()
@@ -266,7 +360,7 @@ export function Schedules({ state, catalog, close }: DialogProps & { catalog: Ca
             const saving = pending === bill.id
             return (
               <li key={bill.id}>
-                <Details bill={bill} catalog={catalog} />
+                <Details bill={bill} catalog={ledger.month.catalog} />
                 {archiving === bill.id ? (
                   <div className={s.confirm}>
                     <span className={s.note}>Archived recurrings cannot be resumed.</span>
@@ -286,19 +380,19 @@ export function Schedules({ state, catalog, close }: DialogProps & { catalog: Ca
                     <span className={s.status} data-status={bill.status} aria-live="polite">
                       {bill.status}
                     </span>
+                    <IconButton
+                      icon={bill.status === 'archived' ? Eye : SlidersHorizontal}
+                      label={`${bill.status === 'archived' ? 'View' : 'Edit'} recurring rule for ${bill.name}`}
+                      aria-haspopup="dialog"
+                      aria-disabled={busy}
+                      onClick={() => {
+                        if (busy) return
+                        setArchiving(undefined)
+                        setEditing(bill.id)
+                      }}
+                    />
                     {bill.status !== 'archived' && (
                       <>
-                        <IconButton
-                          icon={SlidersHorizontal}
-                          label={`Edit recurring rule for ${bill.name}`}
-                          aria-haspopup="dialog"
-                          aria-disabled={busy}
-                          onClick={() => {
-                            if (busy) return
-                            setArchiving(undefined)
-                            setEditing(bill.id)
-                          }}
-                        />
                         <IconButton
                           icon={active ? Pause : Play}
                           label={`${active ? 'Pause' : 'Resume'} ${bill.name}`}
@@ -332,7 +426,9 @@ export function Schedules({ state, catalog, close }: DialogProps & { catalog: Ca
           })}
         </ul>
       )}
-      {editing && <MatchingDialog id={editing} state={state} close={() => setEditing(undefined)} />}
+      {editing && (
+        <BillEditor id={editing} ledger={ledger} state={state} close={() => setEditing(undefined)} />
+      )}
     </Modal>
   )
 }

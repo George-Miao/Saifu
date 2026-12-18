@@ -30,6 +30,14 @@ function Label({ tag }: { tag: Tag }) {
   )
 }
 
+export function CategoryBadge({ tag }: { tag: Tag }) {
+  return (
+    <span className={s.tag} style={tagColor(tag)}>
+      <Label tag={tag} />
+    </span>
+  )
+}
+
 export function CategoryTag({
   item,
   tag,

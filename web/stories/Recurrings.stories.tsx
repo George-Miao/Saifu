@@ -112,7 +112,7 @@ export const StatusNotConfirmed: StoryObj = { ...change('Archive', 'offline') }
 
 const saveMatching = 'Save changes'
 const power = entries.overdue.name
-function matching(bill: string, step?: Step, fault?: Fault): StoryObj {
+function matching(bill: string, step?: Step, fault?: Fault, method = 'PUT'): StoryObj {
   return manage(
     async (dialog, user, body) => {
       await user.click(await dialog.findByRole('button', { name: `Edit recurring rule for ${bill}` }))
@@ -120,23 +120,70 @@ function matching(bill: string, step?: Step, fault?: Fault): StoryObj {
       await editor.findByRole('button', { name: saveMatching })
       if (step) await step(editor, user, body)
     },
-    { faults: fault ? { 'PUT *': fault } : undefined },
+    { faults: fault ? { [`${method} *`]: fault } : undefined },
   )
 }
 
-export const MatchingExact: StoryObj = { ...matching(entries.bill.name) }
-export const MatchingRangeAndPartialName: StoryObj = { ...matching(power) }
-export const MatchingAnyAmount: StoryObj = { ...matching('Orchard Box') }
-export const MatchingAnyNameOnDueDate: StoryObj = { ...matching('Station Parking Permit') }
-export const MatchingMasked: StoryObj = { ...matching(power), globals: { privacy: 'hidden' } }
+function criteria(bill: string, step?: Step, fault?: Fault): StoryObj {
+  return matching(
+    bill,
+    async (dialog, user, body) => {
+      await user.click(dialog.getByText('Matching rules'))
+      if (step) await step(dialog, user, body)
+    },
+    fault,
+  )
+}
+
+export const MatchingExact: StoryObj = { ...criteria(entries.bill.name) }
+export const MatchingRangeAndPartialName: StoryObj = { ...criteria(power) }
+export const MatchingAnyAmount: StoryObj = { ...criteria('Orchard Box') }
+export const MatchingAnyNameOnDueDate: StoryObj = { ...criteria('Station Parking Permit') }
+export const MatchingMasked: StoryObj = { ...criteria(power), globals: { privacy: 'hidden' } }
+export const IncludedTransactions: StoryObj = {
+  ...matching(power, async (dialog) => {
+    await dialog.findByRole('list', { name: 'Matching transactions' })
+  }),
+}
+export const IncludedOnPhone: StoryObj = { ...IncludedTransactions, globals: phone }
+export const IncludedLoading: StoryObj = { ...matching(power, undefined, 'loading', 'POST') }
+export const IncludedUnavailable: StoryObj = {
+  ...matching(power, async (dialog) => { await dialog.findByRole('alert') }, 503, 'POST'),
+}
 export const MatchingReset: StoryObj = {
-  ...matching(power, async (dialog, user) => {
+  ...criteria(power, async (dialog, user) => {
     await user.click(dialog.getByRole('button', { name: 'Reset matching rules' }))
   }),
 }
 
+function remove(outcome?: 'saved' | Fault): StoryObj {
+  return matching(
+    power,
+    async (editor, user, body) => {
+      await user.click(editor.getByRole('button', { name: 'Delete recurring rule' }))
+      const confirm = within(await body.findByRole('dialog', { name: `Delete ${power}?` }))
+      if (!outcome) return
+      await user.click(confirm.getByRole('button', { name: 'Delete rule' }))
+      if (outcome === 'saved') {
+        const manager = within(await body.findByRole('dialog', { name: 'Manage Recurrings' }))
+        await waitFor(() => expect(manager.queryByText(power)).not.toBeInTheDocument())
+      } else if (outcome === 'loading') await confirm.findByText('Deleting...')
+      else await confirm.findByRole('alert')
+    },
+    outcome === 'saved' ? undefined : outcome,
+    'DELETE',
+  )
+}
+
+export const ConfirmDelete: StoryObj = { ...remove() }
+export const DeleteOnPhone: StoryObj = { ...remove(), globals: phone }
+export const Deleting: StoryObj = { ...remove('loading') }
+export const Deleted: StoryObj = { ...remove('saved') }
+export const DeleteRejected: StoryObj = { ...remove(500) }
+export const DeleteNotConfirmed: StoryObj = { ...remove('offline') }
+
 function invalidMatch(name: string, value: string): StoryObj {
-  return matching(power, async (dialog, user) => {
+  return criteria(power, async (dialog, user) => {
     const field = dialog.getByLabelText(name)
     if (field.tagName === 'BUTTON') await user.click(field)
     const input = await dialog.findByRole('textbox', { name })
@@ -157,7 +204,7 @@ export const NamePatternTooLong: StoryObj = {
 }
 
 function submitMatching(fault?: Fault): StoryObj {
-  return matching(
+  return criteria(
     power,
     async (dialog, user, body) => {
       const amount = dialog.getByLabelText('Expected amount ($)')
@@ -182,12 +229,30 @@ export const MatchingSaved: StoryObj = { ...submitMatching() }
 export const MatchingRejected: StoryObj = { ...submitMatching(422) }
 export const MatchingNotConfirmed: StoryObj = { ...submitMatching('offline') }
 
+function dismissSuggestion(fault?: Fault): StoryObj {
+  return {
+    ...view(page, { faults: fault ? { 'PUT /api/schedules/dismiss': fault } : undefined }),
+    play: async ({ canvas, userEvent }) => {
+      const name = `Dismiss suggestion for ${suggestions.club.name}`
+      const button = await canvas.findByRole('button', { name })
+      await userEvent.click(button)
+      if (fault === 'loading') {
+        await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+      } else if (fault) await canvas.findByRole('alert')
+      else await waitFor(() => expect(button).not.toBeInTheDocument())
+    },
+  }
+}
+
+export const DismissingSuggestion: StoryObj = { ...dismissSuggestion('loading') }
+export const SuggestionDismissed: StoryObj = { ...dismissSuggestion() }
+export const DismissSuggestionFailed: StoryObj = { ...dismissSuggestion(503) }
+
 function review(bill: ScheduleDraft, step?: Step, fault?: Fault): StoryObj {
   return {
     ...view(page, { faults: fault ? { 'POST /api/schedules': fault } : undefined }),
     play: async ({ canvas, canvasElement, userEvent }) => {
-      const name = `Review suggestion for ${bill.name}`
-      await userEvent.click(await canvas.findByRole('button', { name }))
+      await userEvent.click(await canvas.findByText(bill.name))
       const body = within(canvasElement.ownerDocument.body)
       const dialog = within(await body.findByRole('dialog', { name: 'Review recurring payment' }))
       if (step) await step(dialog, userEvent, body)

@@ -91,6 +91,9 @@ export const IncomeSaved: StoryObj = {
 export const BudgetedBill: StoryObj = editor('bill', bill)
 export const UnbudgetedBill: StoryObj = editor('bill', { ...bill, category: 'Travel' })
 export const Recurring: StoryObj = editor('bill', { ...bill, repeat: true })
+export const RecurringWithPayment: StoryObj = editor('bill', {
+  name: 'Grove Market', amount: '86.32', category: 'Groceries', repeat: true,
+})
 export const CustomMatches: StoryObj = editor('bill', {
   ...bill,
   repeat: true,

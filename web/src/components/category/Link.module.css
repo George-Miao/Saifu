@@ -1,4 +1,4 @@
-.tag:is(button, a) {
+.tag:is(button, a, span) {
   --tint: var(--color, var(--accent));
   display: inline-flex;
   align-items: center;
@@ -58,7 +58,7 @@ button.tag:has(> svg:only-child) {
   padding: 0;
 }
 @media (max-width: 600px) {
-  .tag:is(button, a) {
+  .tag:is(button, a, span) {
     width: 20px;
     height: 20px;
     padding: 0;

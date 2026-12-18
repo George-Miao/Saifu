@@ -175,6 +175,50 @@ for (const interruption of ['resize', 'Back']) {
   })
 }
 
+test('dismissing a suggestion during a recurring refresh keeps the newly confirmed rule', async ({
+  page,
+  request,
+}) => {
+  const { today } = await (await request.get('/api/session')).json()
+  const previous = new Date(today)
+  previous.setUTCDate(previous.getUTCDate() - 7)
+  await expect(
+    await request.put('/api/categories', { data: { name: 'Music', limit: 9000 } }),
+  ).toBeOK()
+  for (const date of [previous.toISOString().slice(0, 10), today]) {
+    for (const name of ['Piano', 'Cello']) {
+      await expect(
+        await request.post('/api/entries', {
+          data: { name, date, amount: 2000, category: 'Music', kind: 'expense' },
+        }),
+      ).toBeOK()
+    }
+  }
+  await page.goto('/recurrings')
+  await page.getByRole('button', { name: /^Piano/ }).click()
+  const captured = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route('**/api/schedules', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    captured.resolve()
+    await release.promise
+    await route.fulfill({ response })
+  })
+  try {
+    await page.getByRole('button', { name: 'Confirm recurring payment' }).click()
+    await captured.promise
+    const dismiss = page.getByRole('button', { name: 'Dismiss suggestion for Cello' })
+    await dismiss.click()
+    await expect(dismiss).toHaveCount(0)
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByRole('heading', { name: /Suggested 0/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Manage Recurrings' }).click()
+  await expect(page.getByRole('button', { name: 'Edit recurring rule for Piano' })).toBeVisible()
+})
+
 test('pausing and resuming keep the other recurring rows visible and the action focused', async ({
   page,
   request,
@@ -223,6 +267,42 @@ test('pausing and resuming keep the other recurring rows visible and the action 
   await expect(warning).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Manage payment: Internet' })).toBeVisible()
+})
+
+test('deleting a paused rule updates Manage Recurrings and removes only its unpaid bills', async ({
+  page,
+  request,
+}) => {
+  const { today } = await (await request.get('/api/session')).json()
+  for (const amount of [4200, 6100]) {
+    await expect(
+      await request.post('/api/schedules', {
+        data: { name: 'Internet', amount, category: 'Utilities', frequency: 'monthly', start: today },
+      }),
+    ).toBeOK()
+  }
+  await page.goto('/recurrings')
+  await page.getByRole('button', { name: 'Manage Recurrings' }).click()
+  const manager = page.getByRole('dialog', { name: 'Manage Recurrings' })
+  const target = manager.getByRole('listitem').filter({ hasText: '$42' })
+  await target.getByRole('button', { name: 'Pause Internet' }).click()
+  await expect(target.getByRole('button', { name: 'Resume Internet' })).toBeVisible()
+  await target.getByRole('button', { name: 'Edit recurring rule for Internet' }).click()
+  const editor = page.getByRole('dialog', { name: 'Recurring rule' })
+  await editor.getByRole('button', { name: 'Delete recurring rule' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete Internet?' })
+  const remove = confirm.getByRole('button', { name: 'Delete rule' })
+  await page.route(/\/api\/schedules\/[0-9a-f-]{36}$/, (route) => route.fulfill({ status: 503 }), { times: 1 })
+  await remove.click()
+  await expect(confirm.getByRole('alert')).toContainText('Could not delete')
+  await remove.click()
+  await expect(manager).toBeVisible()
+  await expect(target).toHaveCount(0)
+  await expect(manager.getByRole('listitem')).toHaveText([/\$61/])
+  await page.reload()
+  await expect(page.getByText('1 unpaid · 0 paid')).toBeVisible()
+  await page.getByRole('button', { name: 'Manage Recurrings' }).click()
+  await expect(manager.getByRole('listitem')).toHaveText([/\$61/])
 })
 
 test('a category jump waits for Manage Recurrings to finish closing', async ({ page, request }) => {
@@ -291,6 +371,7 @@ test('expected payments open their own recurring rule, separate from recording a
   const dialog = page.getByRole('dialog', { name: 'Recurring rule' })
   const amount = dialog.getByLabel('Expected amount ($)')
   const tolerance = dialog.getByLabel('Days before or after due date')
+  await dialog.getByText('Matching rules', { exact: true }).click()
   const save = dialog.getByRole('button', { name: 'Save changes' })
   await expect(amount).toHaveValue('40.00')
   await expect(tolerance).toHaveValue('4')
