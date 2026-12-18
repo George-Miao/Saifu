@@ -622,6 +622,20 @@ function Dashboard({
   )
 }
 
+function Brand({ height }: { height: number }) {
+  return (
+    <a
+      className={s.brand}
+      href="https://github.com/George-Miao/Saifu"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="View Saifu on GitHub"
+    >
+      <img src={logo} width={height * 3} height={height} alt="Saifu on GitHub" />
+    </a>
+  )
+}
+
 function Header({ tab, session, logout }: { tab: Tab; session: Session; logout: () => void }) {
   const header = useRef<HTMLElement>(null)
   const [compact, setCompact] = useState(false)
@@ -639,9 +653,7 @@ function Header({ tab, session, logout }: { tab: Tab; session: Session; logout: 
   return (
     <>
       <header ref={header}>
-        <Link className={s.brand} href={paths.Dashboard} aria-label="Saifu Dashboard">
-          <img src={logo} width="120" height="40" alt="Saifu" />
-        </Link>
+        <Brand height={40} />
         <div className={s.tools}>
           <h1 key={tab} className={tab === 'Dashboard' ? s.dashboardTitle : undefined}>
             {tab}
@@ -783,7 +795,7 @@ function App({ session }: { session: Session }) {
         )}
       </main>
       <footer>
-        <img className={s.brand} src={logo} width="90" height="30" alt="Saifu" />
+        <Brand height={30} />
         <small>v{session.version}</small>
         <small>by Pop</small>
       </footer>
